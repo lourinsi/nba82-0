@@ -349,7 +349,7 @@ export default function SiteControls() {
         <div className="site-topbar-inner">
           <div className="site-topbar-main">
             <Link className="site-topbar-logo" href="/" aria-label="Go to home">
-              82-0
+              <img src="/logo.svg" alt="82-0" className="h-8 w-auto block" />
             </Link>
             {gameHeaderState ? (
               <span className="site-game-status" aria-label={`${gameHeaderState.eyebrow}: ${gameHeaderState.title}`}>

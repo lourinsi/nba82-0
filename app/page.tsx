@@ -149,7 +149,7 @@ export default function LandingPage() {
       <section className="landing-shell">
         <header className="landing-header">
           <Link className="season-result-logo" href="/" aria-label="Go to home">
-            82-0
+            <img src="/logo.svg" alt="82-0" className="h-16 w-auto block" />
           </Link>
           <h1>Can you go 82-0?</h1>
         </header>

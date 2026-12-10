@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 156" fill="none">
+  <defs>
+    <radialGradient id="ballGrad" cx="35%" cy="30%" r="72%">
+      <stop offset="0%" stop-color="#FF8A38" />
+      <stop offset="55%" stop-color="#FF6B1A" />
+      <stop offset="100%" stop-color="#DC490E" />
+    </radialGradient>
+    <pattern id="halftone" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(24)">
+      <circle cx="3.5" cy="3.5" r="1.45" fill="#B53306" opacity="0.45" />
+    </pattern>
+    <clipPath id="ballClip">
+      <circle cx="318" cy="82" r="52" />
+    </clipPath>
+    <!-- Custom chunky "8" -->
+    <path id="digit8" fill-rule="evenodd" d="M 60 22 C 33 22 20 35 20 53 C 20 65 27 74 37 79 C 24 85 16 96 16 111 C 16 131 33 142 60 142 C 87 142 104 131 104 111 C 104 96 96 85 83 79 C 93 74 100 65 100 53 C 100 35 87 22 60 22 Z M 60 44 C 69 44 74 49 74 56 C 74 63 69 68 60 68 C 51 68 46 63 46 56 C 46 49 51 44 60 44 Z M 60 90 C 71 90 77 96 77 106 C 77 116 71 121 60 121 C 49 121 43 116 43 106 C 43 96 49 90 60 90 Z" />
+    <!-- Custom chunky "2" -->
+    <path id="digit2" d="M 118 59 C 120 35 137 22 162 22 C 188 22 204 36 204 57 C 204 75 194 87 175 101 L 154 116 L 204 116 L 204 140 L 116 140 L 116 120 C 116 111 120 105 130 97 L 157 77 C 169 68 174 63 174 56 C 174 49 169 44 160 44 C 151 44 146 50 145 61 Z" />
+    <!-- Custom chunky "-" -->
+    <rect id="dash" x="214" y="72" width="38" height="22" rx="4" />
+  </defs>
+
+  <!-- Mint green 3D offset shadows -->
+  <g transform="translate(8, 9)" fill="#24C48B" stroke="#24C48B" stroke-width="6" stroke-linejoin="round">
+    <use href="#digit8" />
+    <use href="#digit2" />
+    <use href="#dash" />
+    <circle cx="318" cy="82" r="52" />
+  </g>
+
+  <!-- Cream "82-" with bold dark outline -->
+  <g fill="#FCF9EE" stroke="#101726" stroke-width="6.5" stroke-linejoin="round" stroke-linecap="round">
+    <use href="#digit8" />
+    <use href="#digit2" />
+    <use href="#dash" />
+  </g>
+
+  <!-- Basketball "0" -->
+  <g>
+    <circle cx="318" cy="82" r="52" fill="url(#ballGrad)" />
+
+    <g clip-path="url(#ballClip)">
+      <!-- Bottom-right halftone shading -->
+      <path d="M 272 126 C 308 134 352 114 368 62 L 382 146 L 260 146 Z" fill="url(#halftone)" />
+      <!-- Glossy top-left highlight -->
+      <path d="M 278 63 C 282 49 292 40 304 37" stroke="#FFE3C4" stroke-width="6.5" stroke-linecap="round" opacity="0.88" />
+      <circle cx="275" cy="73" r="3" fill="#FFE3C4" opacity="0.88" />
+      <!-- Basketball seams -->
+      <path d="M 262 84 C 296 76 334 62 369 40" stroke="#101726" stroke-width="5.2" stroke-linecap="round" />
+      <path d="M 332 26 C 344 56 346 92 332 138" stroke="#101726" stroke-width="5.2" stroke-linecap="round" />
+      <path d="M 284 32 C 306 50 310 88 286 128" stroke="#101726" stroke-width="5.2" stroke-linecap="round" />
+      <path d="M 274 114 C 304 102 338 98 374 104" stroke="#101726" stroke-width="5.2" stroke-linecap="round" />
+    </g>
+
+    <!-- Outer dark outline -->
+    <circle cx="318" cy="82" r="52" stroke="#101726" stroke-width="6.5" />
+  </g>
+
+  <!-- White motion/sparkle lines -->
+  <g stroke="#FCF9EE" stroke-width="5.2" stroke-linecap="round">
+    <line x1="366" y1="26" x2="371" y2="11" />
+    <line x1="378" y1="36" x2="394" y2="21" />
+    <line x1="386" y1="50" x2="404" y2="45" />
+  </g>
+</svg>

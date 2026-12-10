@@ -38,9 +38,9 @@
 .le-brand h1 { font-size: 18px; line-height: 1; letter-spacing: 0.02em; }
 .le-brand p { color: var(--muted); font-size: 11px; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.06em; }
 .le-logo {
-  display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px;
-  background: #f0802a; text-decoration: none; font-size: 20px;
+  display: inline-flex; align-items: center; height: 38px; text-decoration: none;
 }
+.le-logo img { height: 100%; width: auto; display: block; }
 .le-chip {
   margin-left: 6px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line);
   text-transform: none; letter-spacing: 0; font-size: 10px;

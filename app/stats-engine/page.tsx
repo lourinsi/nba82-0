@@ -922,8 +922,8 @@ export default function StatsEnginePage() {
     <main className="stats-engine-page">
       <aside className="stats-sidebar" aria-label="Stats weight configurator">
         <div className="stats-sidebar-header">
-          <Link className="stats-back-link" href="/">
-            82-0
+          <Link className="stats-back-link" href="/" aria-label="Back to 82-0">
+            <img src="/logo.svg" alt="82-0" className="h-9 w-auto block" />
           </Link>
           <p className="stats-eyebrow">Stats Engine</p>
           <h1>Era Lab</h1>

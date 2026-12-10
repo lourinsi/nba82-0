@@ -288,7 +288,7 @@ export default function SeasonResultsView({ config }: { config: SeasonResultsCon
         <div className="season-result-shell">
           <header className="season-result-header">
             <Link className="season-result-logo" href="/" aria-label="Go to home">
-              82-0
+              <img src="/logo.svg" alt="82-0" className="h-14 w-auto block" />
             </Link>
             <h1>{config.emptyTitle}</h1>
           </header>
@@ -319,7 +319,7 @@ export default function SeasonResultsView({ config }: { config: SeasonResultsCon
       <div className="season-result-shell">
         <header className="season-result-header">
           <Link className="season-result-logo" href="/" aria-label="Go to home">
-            82-0
+            <img src="/logo.svg" alt="82-0" className="h-14 w-auto block" />
           </Link>
           <h1>Can you go 82-0?</h1>
         </header>
