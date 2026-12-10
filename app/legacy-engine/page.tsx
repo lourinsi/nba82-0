@@ -923,9 +923,6 @@ export default function LegacyEnginePage() {
     <main className="le-page">
       <header className="le-header">
         <div className="le-brand">
-          <Link className="le-logo" href="/" aria-label="Back to 82-0">
-            <img src="/logo.svg" alt="82-0" />
-          </Link>
           <div>
             <p>
               Legacy Engine Simulator <span className="le-chip">v2.1 - Production</span>

@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { getCachedPlayers, loadApiJson, loadPlayers as loadCachedPlayers } from "../apiClient";
+import "../legacy-engine/legacy-engine.css";
 
 const TEST_PLAYER_NAME = "Michael Jordan";
 const FALLBACK_SCALING_FACTOR = 250;
@@ -632,73 +632,218 @@ function weightsObjectString(weights: StatWeights) {
 };`;
 }
 
-function SliderNumberControl({
-  digits,
-  label,
-  max,
-  min,
-  onChange,
-  step,
-  value,
-}: {
-  digits: number;
-  label: string;
-  max: number;
-  min: number;
-  onChange: (value: number) => void;
-  step: number;
-  value: number;
-}) {
-  const normalizedValue = clamp(value, min, max);
+type StatsGroup = {
+  id: string;
+  title: string;
+  keys: StatWeightKey[];
+};
 
-  function commit(rawValue: string) {
-    const nextValue = clamp(numberValue(rawValue), min, max);
-    onChange(step >= 1 ? Math.round(nextValue) : nextValue);
+const WEIGHT_GROUPS: StatsGroup[] = [
+  { id: "volume", title: "Volume Weights", keys: ["pts", "asts", "rebs", "stocks"] },
+  {
+    id: "efficiency",
+    title: "Efficiency & Impact",
+    keys: ["ts_impact", "ts_peer_weight", "ts_skill_weight", "wsImpact"],
+  },
+];
+
+const GROUP_COLORS: Record<string, string> = {
+  volume: "#2dd4a7",
+  efficiency: "#4f8cff",
+};
+
+const FIELD_BY_KEY = new Map<StatWeightKey, WeightField>(WEIGHT_FIELDS.map((field) => [field.key, field]));
+
+type EnginePreset = {
+  name: string;
+  apply: (base: StatWeights) => StatWeights;
+};
+
+const ENGINE_PRESETS: EnginePreset[] = [
+  { name: "Balanced (Default)", apply: (base) => base },
+  {
+    name: "Volume Heavy",
+    apply: (base) => ({
+      ...base,
+      pts: roundWeight(base.pts * 1.25),
+      asts: roundWeight(base.asts * 1.15),
+      rebs: roundWeight(base.rebs * 1.15),
+      ts_impact: roundWeight(base.ts_impact * 0.7),
+      wsImpact: roundWeight(base.wsImpact * 0.7),
+    }),
+  },
+  {
+    name: "Efficiency Heavy",
+    apply: (base) => ({
+      ...base,
+      pts: roundWeight(base.pts * 0.85),
+      ts_impact: roundWeight(base.ts_impact * 1.4),
+      wsImpact: roundWeight(base.wsImpact * 1.4),
+    }),
+  },
+  {
+    name: "Playmaking Focus",
+    apply: (base) => ({
+      ...base,
+      asts: roundWeight(base.asts * 1.4),
+      stocks: roundWeight(base.stocks * 1.2),
+    }),
+  },
+];
+
+const LEADERBOARD_LIMIT = 25;
+
+function DraftNumberInput({
+  label,
+  value,
+  digits,
+  step,
+  min,
+  max,
+  className,
+  onCommit,
+}: {
+  label: string;
+  value: number;
+  digits: number;
+  step: number;
+  min: number;
+  max: number;
+  className: string;
+  onCommit: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+
+  function commit() {
+    if (draft === null) {
+      return;
+    }
+
+    const parsed = Number(draft.trim());
+
+    if (draft.trim() !== "" && Number.isFinite(parsed)) {
+      onCommit(clamp(parsed, min, max));
+    }
+
+    setDraft(null);
   }
 
   return (
-    <label className="stats-control">
-      <span className="stats-control-label">
-        <span>{label}</span>
-        <strong>{formatNumber(normalizedValue, digits)}</strong>
-      </span>
-      <span className="stats-control-inputs">
-        <input
-          aria-label={`${label} slider`}
-          max={max}
-          min={min}
-          onChange={(event) => commit(event.target.value)}
-          step={step}
-          type="range"
-          value={normalizedValue}
-        />
-        <input
-          aria-label={label}
-          max={max}
-          min={min}
-          onChange={(event) => commit(event.target.value)}
-          step={step}
-          type="number"
-          value={normalizedValue}
-        />
-      </span>
-    </label>
+    <input
+      aria-label={label}
+      className={className}
+      inputMode="decimal"
+      onBlur={commit}
+      onChange={(event) => setDraft(event.target.value)}
+      onFocus={(event) => event.currentTarget.select()}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.currentTarget.blur();
+        } else if (event.key === "Escape") {
+          setDraft(null);
+          event.currentTarget.blur();
+        } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+          event.preventDefault();
+          const direction = event.key === "ArrowUp" ? 1 : -1;
+          onCommit(clamp(Number((value + direction * step).toFixed(6)), min, max));
+          setDraft(null);
+        }
+      }}
+      type="text"
+      value={draft ?? String(Number(value.toFixed(digits === 0 ? 0 : Math.max(digits, 4))))}
+    />
   );
 }
 
-function MetricCard({
+function WeightSlider({
   label,
   value,
-  variant,
+  min,
+  max,
+  step,
+  digits,
+  editing,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  digits: number;
+  editing?: boolean;
+  onChange: (value: number) => void;
+}) {
+  const normalized = clamp(value, min, max);
+  const percent = max > min ? ((normalized - min) / (max - min)) * 100 : 0;
+
+  if (editing) {
+    return (
+      <div className="le-edit-row">
+        <span className="le-slider-label">{label}</span>
+        <DraftNumberInput
+          className="le-num le-num-edit"
+          digits={digits}
+          label={`${label} weight`}
+          max={1000}
+          min={0}
+          onCommit={onChange}
+          step={step}
+          value={value}
+        />
+      </div>
+    );
+  }
+
+  function commit(raw: string) {
+    const next = clamp(numberValue(raw), min, max);
+    onChange(step >= 1 ? Math.round(next) : next);
+  }
+
+  return (
+    <div className="le-slider">
+      <span className="le-slider-label">{label}</span>
+      <input
+        aria-label={`${label} slider`}
+        className="le-range"
+        max={max}
+        min={min}
+        onChange={(event) => commit(event.target.value)}
+        step={step}
+        style={{ ["--pct" as string]: `${percent}%` }}
+        type="range"
+        value={normalized}
+      />
+      <DraftNumberInput
+        className="le-num"
+        digits={digits}
+        label={label}
+        max={max}
+        min={min}
+        onCommit={(next) => onChange(step >= 1 ? Math.round(next) : next)}
+        step={step}
+        value={value}
+      />
+    </div>
+  );
+}
+
+function StatCard({
+  label,
+  value,
+  children,
+  tone,
 }: {
   label: string;
   value: string;
-  variant?: "accent" | "warm";
+  children?: React.ReactNode;
+  tone?: "accent";
 }) {
   return (
-    <div className="stats-metric">
-      <span>{label}</span>
-      <strong className={variant ? `stats-metric-${variant}` : undefined}>{value}</strong>
+    <div className={`le-stat${tone ? ` le-stat-${tone}` : ""}`}>
+      <span className="le-stat-label">{label}</span>
+      <strong className="le-stat-value">{value}</strong>
+      <div className="le-stat-foot">{children}</div>
     </div>
   );
 }
@@ -707,80 +852,107 @@ export default function StatsEnginePage() {
   const [defaultWeights, setDefaultWeights] = useState<StatWeights>(DEFAULT_WEIGHTS);
   const [weights, setWeights] = useState<StatWeights>(DEFAULT_WEIGHTS);
   const [leagueAverages, setLeagueAverages] = useState<LeagueAverages>({});
+  const [defaultWs48Baseline, setDefaultWs48Baseline] = useState(FALLBACK_WS_48_BASELINE);
+  const [defaultScalingFactor, setDefaultScalingFactor] = useState(FALLBACK_SCALING_FACTOR);
   const [ws48Baseline, setWs48Baseline] = useState(FALLBACK_WS_48_BASELINE);
   const [scalingFactor, setScalingFactor] = useState(FALLBACK_SCALING_FACTOR);
   const [players, setPlayers] = useState<Player[]>([]);
   const [playersLoading, setPlayersLoading] = useState(false);
   const [playersError, setPlayersError] = useState<string | null>(null);
-  const [playerSearch, setPlayerSearch] = useState(TEST_PLAYER_NAME);
-  const [playerSearchFocused, setPlayerSearchFocused] = useState(false);
+  const [playerSearch, setPlayerSearch] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [selectedPlayer, setSelectedPlayer] = useState<Player | null>(null);
   const [scopeKey, setScopeKey] = useState("career");
   const [copied, setCopied] = useState(false);
+  const [leaderboardSearch, setLeaderboardSearch] = useState("");
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({ volume: true, efficiency: true });
+  const [showAllSeasons, setShowAllSeasons] = useState(false);
+  const [activePreset, setActivePreset] = useState(0);
+  const [editMode, setEditMode] = useState(false);
+  const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+
+  const effectiveWeights = useMemo(
+    () => ENGINE_PRESETS[activePreset].apply(weights),
+    [activePreset, weights],
+  );
 
   const defaultSelectedPlayer = useMemo(
     () => players.find((player) => player.name === TEST_PLAYER_NAME) || players[0] || null,
     [players],
   );
   const activePlayer = selectedPlayer || defaultSelectedPlayer;
+  const playerName = activePlayer?.name ?? TEST_PLAYER_NAME;
+
   const scopeOptions = useMemo(() => scopeOptionsForPlayer(activePlayer), [activePlayer]);
   const selectedScope = useMemo(
     () => scopeOptions.find((option) => option.key === scopeKey) || scopeOptions[0],
     [scopeKey, scopeOptions],
   );
+
   const selectedScore = useMemo(
     () =>
       scorePlayer(
         activePlayer,
         selectedScope,
         leagueAverages,
-        weights,
+        effectiveWeights,
         ws48Baseline,
         scalingFactor,
       ),
-    [activePlayer, leagueAverages, scalingFactor, selectedScope, weights, ws48Baseline],
+    [activePlayer, effectiveWeights, leagueAverages, scalingFactor, selectedScope, ws48Baseline],
   );
-  const weightsCode = useMemo(() => weightsObjectString(weights), [weights]);
+
+  const leaderboard = useMemo(() => {
+    const careerScope: ScopeOption = { key: "career", label: "Career" };
+    const rows = players
+      .map((player) => {
+        const score = scorePlayer(
+          player,
+          careerScope,
+          leagueAverages,
+          effectiveWeights,
+          ws48Baseline,
+          scalingFactor,
+        );
+
+        return { player, score };
+      })
+      .filter((row) => row.score.scoredSeasons > 0)
+      .sort((a, b) => b.score.points - a.score.points || a.player.name.localeCompare(b.player.name));
+
+    return rows.map((row, index) => ({ ...row, rank: index + 1 }));
+  }, [effectiveWeights, leagueAverages, players, scalingFactor, ws48Baseline]);
+
+  const activeRank = leaderboard.find((row) => row.player.name === playerName)?.rank ?? null;
+
+  const visibleLeaderboard = useMemo(() => {
+    const query = normalizeSearchValue(leaderboardSearch);
+    const filtered = query
+      ? leaderboard.filter((row) => normalizeSearchValue(row.player.name).includes(query))
+      : leaderboard;
+
+    return { rows: filtered.slice(0, LEADERBOARD_LIMIT), total: filtered.length };
+  }, [leaderboard, leaderboardSearch]);
+
   const sortedPlayers = useMemo(
     () =>
       [...players].sort(
-        (a, b) =>
-          numberValue(b.legacy_points) - numberValue(a.legacy_points) ||
-          a.name.localeCompare(b.name),
+        (a, b) => numberValue(b.legacy_points) - numberValue(a.legacy_points) || a.name.localeCompare(b.name),
       ),
     [players],
   );
-  const filteredPlayers = useMemo(() => {
-    const query =
-      normalizeSearchValue(playerSearch) === normalizeSearchValue(TEST_PLAYER_NAME)
-        ? ""
-        : normalizeSearchValue(playerSearch);
-    const candidates = query
+
+  const pickerResults = useMemo(() => {
+    const query = normalizeSearchValue(playerSearch);
+    const matches = query
       ? sortedPlayers.filter((player) => normalizeSearchValue(player.name).includes(query))
       : sortedPlayers;
 
-    return candidates.slice(0, 10);
+    return matches.slice(0, 10);
   }, [playerSearch, sortedPlayers]);
-  const careerRankings = useMemo(
-    () =>
-      players
-        .map((player) => {
-          const score = scorePlayer(
-            player,
-            { key: "career", label: "Career" },
-            leagueAverages,
-            weights,
-            ws48Baseline,
-            scalingFactor,
-          );
 
-          return { player, score };
-        })
-        .filter((row) => row.score.scoredSeasons > 0)
-        .sort((a, b) => b.score.points - a.score.points)
-        .slice(0, 10),
-    [leagueAverages, players, scalingFactor, weights, ws48Baseline],
-  );
+  const weightsCode = useMemo(() => weightsObjectString(effectiveWeights), [effectiveWeights]);
+
   const componentRows = useMemo(
     () => [
       { label: "PTS", value: selectedScore.componentAverages.pts },
@@ -796,11 +968,18 @@ export default function StatsEnginePage() {
     () => Math.max(0.001, ...componentRows.map((row) => Math.abs(row.value))),
     [componentRows],
   );
-  const recentSeasonScores = useMemo(
-    () => [...selectedScore.seasonScores].reverse().slice(0, 8),
-    [selectedScore.seasonScores],
-  );
-  const showPlayerOptions = playerSearchFocused && !playersError;
+
+  const volumeTotals = useMemo(() => {
+    const { pts, asts, rebs, stocks } = selectedScore.componentAverages;
+    const total = Math.max(pts + asts + rebs + stocks, 0.0001);
+
+    return [
+      { label: "PTS", share: pts / total, color: "#2dd4a7" },
+      { label: "AST", share: asts / total, color: "#4f8cff" },
+      { label: "REB", share: rebs / total, color: "#f5b942" },
+      { label: "Stocks", share: stocks / total, color: "#a78bfa" },
+    ];
+  }, [selectedScore.componentAverages]);
 
   useEffect(() => {
     let active = true;
@@ -809,6 +988,8 @@ export default function StatsEnginePage() {
       try {
         const config = await loadApiJson<StatsEngineConfigPayload>("/api/stats-engine-config");
         const nextWeights = mergeWeights(config.statWeights);
+        const nextWs48 = numberValue(config.ws48Baseline, FALLBACK_WS_48_BASELINE);
+        const nextScale = numberValue(config.scalingFactor, FALLBACK_SCALING_FACTOR);
 
         if (!active) {
           return;
@@ -817,8 +998,10 @@ export default function StatsEnginePage() {
         setDefaultWeights(nextWeights);
         setWeights(nextWeights);
         setLeagueAverages(config.leagueAverages || {});
-        setWs48Baseline(numberValue(config.ws48Baseline, FALLBACK_WS_48_BASELINE));
-        setScalingFactor(numberValue(config.scalingFactor, FALLBACK_SCALING_FACTOR));
+        setDefaultWs48Baseline(nextWs48);
+        setDefaultScalingFactor(nextScale);
+        setWs48Baseline(nextWs48);
+        setScalingFactor(nextScale);
       } catch {
         // Keep local fallback values if the API is unavailable.
       }
@@ -843,11 +1026,9 @@ export default function StatsEnginePage() {
 
         const playerRows = (cachedPlayers ?? (await loadCachedPlayers<Player>())).filter((player) => player.name);
 
-        if (!active) {
-          return;
+        if (active) {
+          setPlayers(playerRows);
         }
-
-        setPlayers(playerRows);
       } catch (error) {
         if (active) {
           setPlayersError(error instanceof Error ? error.message : "Unable to load players");
@@ -904,9 +1085,21 @@ export default function StatsEnginePage() {
 
   function selectPlayer(player: Player) {
     setSelectedPlayer(player);
-    setPlayerSearch(player.name);
-    setPlayerSearchFocused(false);
+    setPlayerSearch("");
+    setPickerOpen(false);
     setScopeKey("career");
+    setHoverIndex(null);
+  }
+
+  function resetAll() {
+    setWeights(defaultWeights);
+    setWs48Baseline(defaultWs48Baseline);
+    setScalingFactor(defaultScalingFactor);
+    setActivePreset(0);
+  }
+
+  function toggleGroup(id: string) {
+    setOpenGroups((current) => ({ ...current, [id]: !current[id] }));
   }
 
   async function copyWeights() {
@@ -918,176 +1111,411 @@ export default function StatsEnginePage() {
     }
   }
 
+  // Season trajectory chart geometry
+  const seasonPoints = selectedScore.seasonScores;
+  const chart = { width: 760, height: 280, left: 52, right: 20, top: 20, bottom: 38 };
+  const plotW = chart.width - chart.left - chart.right;
+  const plotH = chart.height - chart.top - chart.bottom;
+  const pointScores = seasonPoints.map((item) => item.points);
+  const rawMin = pointScores.length ? Math.min(...pointScores) : 0;
+  const rawMax = pointScores.length ? Math.max(...pointScores) : 300;
+  const yPad = (rawMax - rawMin) * 0.14 || 20;
+  const yMin = Math.max(0, rawMin - yPad);
+  const yMax = rawMax + yPad;
+  const xAt = (index: number) =>
+    seasonPoints.length > 1
+      ? chart.left + (index / (seasonPoints.length - 1)) * plotW
+      : chart.left + plotW / 2;
+  const yAt = (val: number) => chart.top + (1 - (val - yMin) / (yMax - yMin || 1)) * plotH;
+  const linePath = seasonPoints
+    .map((item, index) => `${index ? "L" : "M"}${xAt(index).toFixed(1)},${yAt(item.points).toFixed(1)}`)
+    .join(" ");
+  const areaPath =
+    seasonPoints.length > 1
+      ? `${linePath} L${xAt(seasonPoints.length - 1)},${chart.top + plotH} L${xAt(0)},${chart.top + plotH} Z`
+      : "";
+  const yTicks = Array.from({ length: 5 }, (_, index) => yMin + ((yMax - yMin) / 4) * index);
+  const peakIndex = seasonPoints.reduce(
+    (best, item, index) => (item.points > (seasonPoints[best]?.points ?? -Infinity) ? index : best),
+    0,
+  );
+  const activeIdx = hoverIndex !== null && seasonPoints[hoverIndex] ? hoverIndex : peakIndex;
+  const tipPoint = seasonPoints[activeIdx] ?? null;
+  const tipX = tipPoint ? xAt(activeIdx) : 0;
+  const tipY = tipPoint ? yAt(tipPoint.points) : 0;
+  const tipLeft = tipX > chart.width - 210;
+  const tipLabel = tipPoint
+    ? `${tipPoint.season}${tipPoint.team ? ` (${tipPoint.team})` : ""}: ${formatNumber(tipPoint.points, 1)} pts`
+    : "";
+
+  const seasonRows = showAllSeasons ? [...seasonPoints].reverse() : [...seasonPoints].reverse().slice(0, 8);
+
   return (
-    <main className="stats-engine-page">
-      <aside className="stats-sidebar" aria-label="Stats weight configurator">
-        <div className="stats-sidebar-header">
-          <Link className="stats-back-link" href="/" aria-label="Back to 82-0">
-            <img src="/logo.svg" alt="82-0" className="h-9 w-auto block" />
-          </Link>
-          <p className="stats-eyebrow">Stats Engine</p>
-          <h1>Era Lab</h1>
+    <main className="le-page">
+      <header className="le-header">
+        <div className="le-brand">
+          <div>
+            <p>
+              Stats Engine Simulator <span className="le-chip">Era Lab - Production</span>
+            </p>
+          </div>
         </div>
 
-        <div className="stats-sidebar-actions">
-          <button type="button" onClick={() => setWeights(defaultWeights)}>
-            Reset Weights
-          </button>
-          <button type="button" onClick={copyWeights}>
-            {copied ? "Copied" : "Copy Object"}
-          </button>
-        </div>
-
-        <div className="stats-weight-list">
-          {WEIGHT_FIELDS.map((field) => (
-            <SliderNumberControl
-              digits={field.digits}
-              key={field.key}
-              label={field.label}
-              max={field.max}
-              min={field.min}
-              onChange={(value) => updateWeight(field.key, value)}
-              step={field.step}
-              value={weights[field.key]}
-            />
+        <div className="le-presets" role="group" aria-label="Engine presets">
+          <span>Engine Presets:</span>
+          {ENGINE_PRESETS.map((preset, index) => (
+            <button
+              className={index === activePreset ? "is-active" : undefined}
+              key={preset.name}
+              onClick={() => setActivePreset(index)}
+              type="button"
+            >
+              {preset.name}
+            </button>
           ))}
         </div>
-      </aside>
 
-      <section className="stats-workbench">
-        <header className="stats-topbar">
-          <div className="stats-player-picker">
-            <p className="stats-eyebrow">Player</p>
-            <div className="stats-player-title-field">
-              <input
-                aria-autocomplete="list"
-                aria-controls="stats-player-options"
-                aria-expanded={showPlayerOptions}
-                aria-haspopup="listbox"
-                aria-label="Search and select player"
-                className="stats-player-name-input"
-                onBlur={() => window.setTimeout(() => setPlayerSearchFocused(false), 120)}
-                onChange={(event) => {
-                  setPlayerSearch(event.target.value);
-                  setPlayerSearchFocused(true);
-                }}
-                onFocus={(event) => {
-                  setPlayerSearchFocused(true);
+        <div className="le-header-actions">
+          <button className="le-btn" onClick={resetAll} type="button">
+            Reset Weights
+          </button>
+          <button className="le-btn" onClick={copyWeights} type="button">
+            {copied ? "Copied" : "Copy Object"}
+          </button>
 
-                  if (playerSearch === TEST_PLAYER_NAME) {
-                    event.currentTarget.select();
-                  }
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Escape") {
-                    setPlayerSearchFocused(false);
-                  }
-                }}
-                placeholder={playersLoading ? "Loading players..." : "Search NBA history"}
-                role="combobox"
-                type="search"
-                value={playerSearch}
-              />
+          <select
+            aria-label="Stats scoring scope"
+            className="le-select"
+            onChange={(event) => setScopeKey(event.target.value)}
+            value={selectedScope.key}
+          >
+            {scopeOptions.map((option) => (
+              <option key={option.key} value={option.key}>
+                {option.label}
+              </option>
+            ))}
+          </select>
 
-              {playersError ? (
-                <p className="stats-player-picker-message">Player API unavailable: {playersError}</p>
+          <div className="le-picker">
+            <button
+              aria-expanded={pickerOpen}
+              className="le-player-btn"
+              onClick={() => setPickerOpen((open) => !open)}
+              type="button"
+            >
+              <span className="le-avatar">{playerName.slice(0, 1)}</span>
+              <span className="le-player-meta">
+                <small>Active Player:</small>
+                <strong>
+                  {playerName} ({formatNumber(selectedScore.scoredSeasons, 0)} Seasons)
+                </strong>
+              </span>
+              <span aria-hidden>v</span>
+            </button>
+
+            {pickerOpen ? (
+              <div className="le-picker-menu" role="listbox">
+                <input
+                  aria-label="Search players"
+                  autoFocus
+                  onChange={(event) => setPlayerSearch(event.target.value)}
+                  placeholder={playersLoading ? "Loading players..." : "Search NBA history"}
+                  type="search"
+                  value={playerSearch}
+                />
+                {playersError ? <p className="le-muted">Player API unavailable: {playersError}</p> : null}
+                {pickerResults.map((player) => (
+                  <button
+                    aria-selected={activePlayer?.name === player.name}
+                    className="le-option"
+                    key={`${player.id ?? player.name}`}
+                    onClick={() => selectPlayer(player)}
+                    role="option"
+                    type="button"
+                  >
+                    <span>{player.name}</span>
+                    <small>{formatNumber(numberValue(player.legacy_points), 2)} LP</small>
+                  </button>
+                ))}
+                {!playersLoading && !pickerResults.length ? <p className="le-muted">No players found.</p> : null}
+              </div>
+            ) : null}
+          </div>
+
+          <div className="le-sandbox">
+            <small>Sandbox Mode:</small>
+            <strong>Active - {players.length} Players</strong>
+          </div>
+        </div>
+      </header>
+
+      <div className="le-grid">
+        {/* LEFT: baselines & weights */}
+        <aside className="le-panel le-left" aria-label="Engine parameters and weights">
+          <h2 className="le-title">Engine Parameters &amp; Weights</h2>
+
+          <div className="le-card">
+            <div className="le-card-head">
+              <h3>Engine Baselines</h3>
+              <button
+                className="le-link"
+                onClick={() => {
+                  setWs48Baseline(defaultWs48Baseline);
+                  setScalingFactor(defaultScalingFactor);
+                }}
+                type="button"
+              >
+                Reset
+              </button>
+            </div>
+            <WeightSlider
+              digits={3}
+              label="WS/48 Baseline"
+              max={0.25}
+              min={0}
+              onChange={setWs48Baseline}
+              step={0.005}
+              value={ws48Baseline}
+            />
+            <WeightSlider
+              digits={0}
+              label="Scaling Factor"
+              max={600}
+              min={50}
+              onChange={setScalingFactor}
+              step={5}
+              value={scalingFactor}
+            />
+          </div>
+
+          <div className="le-card-head le-weights-head">
+            <h3 className="le-subtitle">Stat Weightings</h3>
+            <div className="le-weights-actions">
+              {editMode ? (
+                <button className="le-link" onClick={() => setWeights(defaultWeights)} type="button">
+                  Reset
+                </button>
               ) : null}
-
-              {showPlayerOptions ? (
-                <div className="stats-player-options" id="stats-player-options" role="listbox">
-                  {playersLoading ? (
-                    <p className="stats-player-picker-message">Loading players...</p>
-                  ) : filteredPlayers.length ? (
-                    filteredPlayers.map((player) => (
-                      <button
-                        aria-selected={activePlayer?.name === player.name}
-                        className="stats-player-option"
-                        key={`${player.id ?? player.name}`}
-                        onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => selectPlayer(player)}
-                        role="option"
-                        type="button"
-                      >
-                        <span>{player.name}</span>
-                        <small>{formatNumber(numberValue(player.legacy_points), 2)} LP</small>
-                      </button>
-                    ))
-                  ) : (
-                    <p className="stats-player-picker-message">No players found.</p>
-                  )}
-                </div>
-              ) : null}
+              <button
+                className={editMode ? "le-edit-btn is-active" : "le-edit-btn"}
+                onClick={() => setEditMode((value) => !value)}
+                type="button"
+              >
+                {editMode ? "Done" : "Edit"}
+              </button>
             </div>
           </div>
+          {editMode ? (
+            <p className="le-legend">
+              Type exact weights. Press Enter or click away to apply. Values are not capped by the slider range.
+            </p>
+          ) : null}
 
-          <label className="stats-scope-control">
-            <span>Scope</span>
-            <select
-              aria-label="Stats scoring scope"
-              onChange={(event) => setScopeKey(event.target.value)}
-              value={selectedScope.key}
+          {WEIGHT_GROUPS.map((group) => {
+            const open = editMode || Boolean(openGroups[group.id]);
+
+            return (
+              <div className="le-card le-group" key={group.id}>
+                <div className="le-group-head">
+                  <button
+                    aria-expanded={open}
+                    className="le-group-toggle"
+                    onClick={() => toggleGroup(group.id)}
+                    type="button"
+                  >
+                    <span className="le-dot" style={{ background: GROUP_COLORS[group.id] }} />
+                    <span>{group.title}</span>
+                    <small>{group.keys.length} items</small>
+                    <span aria-hidden className={open ? "le-caret is-open" : "le-caret"}>
+                      v
+                    </span>
+                  </button>
+                </div>
+                {open ? (
+                  <div className="le-group-body">
+                    {group.keys.map((key) => {
+                      const field = FIELD_BY_KEY.get(key);
+
+                      if (!field) {
+                        return null;
+                      }
+
+                      return (
+                        <WeightSlider
+                          digits={field.digits}
+                          editing={editMode}
+                          key={field.key}
+                          label={field.label}
+                          max={field.max}
+                          min={field.min}
+                          onChange={(value) => updateWeight(field.key, value)}
+                          step={field.step}
+                          value={weights[field.key]}
+                        />
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        </aside>
+
+        {/* CENTER: analytics */}
+        <section className="le-center" aria-label="Performance and engine analytics">
+          <h2 className="le-title">Performance &amp; Engine Analytics</h2>
+
+          <div className="le-stats" aria-live="polite">
+            <StatCard label="Base Volume Index" value={formatNumber(selectedScore.averageBaseIndex, 3)}>
+              <div className="le-segbar">
+                {volumeTotals.map((part) => (
+                  <span key={part.label} style={{ width: `${part.share * 100}%`, background: part.color }} />
+                ))}
+              </div>
+              <p className="le-legend">
+                {volumeTotals
+                  .slice(0, 3)
+                  .map((part) => `${part.label} ${Math.round(part.share * 100)}%`)
+                  .join(" / ")}
+              </p>
+            </StatCard>
+
+            <StatCard
+              label="Efficiency Modifier"
+              value={`${formatNumber(selectedScore.averageEfficiencyModifier, 3)}x`}
             >
-              {scopeOptions.map((option) => (
-                <option key={option.key} value={option.key}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
+              <p className="le-legend">
+                TS Hybrid {formatSigned(selectedScore.componentAverages.tsHybrid, 3)}
+                <br />
+                WS/48 {formatSigned(selectedScore.componentAverages.ws, 3)}
+              </p>
+            </StatCard>
 
-          <div className="stats-baseline-strip">
-            <span>
-              WS/48 Base <strong>{formatNumber(ws48Baseline, 3)}</strong>
-            </span>
-            <span>
-              Scale <strong>{formatNumber(scalingFactor, 0)}</strong>
-            </span>
-          </div>
-        </header>
-
-        <div className="stats-dashboard">
-          <section className="stats-score-strip" aria-live="polite">
-            <MetricCard label="Stats Score" value={formatNumber(selectedScore.points, 2)} variant="accent" />
-            <MetricCard label="Base Volume" value={formatNumber(selectedScore.averageBaseIndex, 3)} />
-            <MetricCard label="Efficiency Modifier" value={formatNumber(selectedScore.averageEfficiencyModifier, 3)} variant="warm" />
-            <MetricCard
+            <StatCard
               label="Scored Seasons"
               value={`${formatNumber(selectedScore.scoredSeasons, 0)} / ${formatNumber(selectedScore.totalSeasons, 0)}`}
-            />
-          </section>
+            >
+              <p className="le-legend">
+                Scale: {formatNumber(scalingFactor, 0)} / Base: {formatNumber(ws48Baseline, 3)}
+              </p>
+            </StatCard>
 
-          <section className="stats-panel stats-breakdown-panel" aria-label="Score component breakdown">
-            <div className="stats-panel-heading">
-              <h2>Component Breakdown</h2>
-              {selectedScope.storedPoints ? <span>Stored {formatNumber(selectedScope.storedPoints, 2)}</span> : null}
+            <StatCard label="Total Stats Score" tone="accent" value={formatNumber(selectedScore.points, 2)}>
+              <span className="le-badge">
+                {activeRank ? `Rank #${activeRank} Career` : selectedScope.label}
+              </span>
+            </StatCard>
+          </div>
+
+          <section className="le-card le-chart" aria-label="Season performance curve">
+            <div className="le-card-head">
+              <h3>{playerName} - Season-by-Season Stats Score</h3>
+              <div className="le-chart-legend">
+                <span>
+                  <i style={{ background: "#2dd4a7" }} />
+                  Season Score ({selectedScope.label})
+                </span>
+              </div>
             </div>
-            <div className="stats-component-list">
-              {componentRows.map((row) => {
-                const percent = Math.min(100, (Math.abs(row.value) / maxComponent) * 100);
-
-                return (
-                  <div className="stats-component-row" key={row.label}>
-                    <span>{row.label}</span>
-                    <div className="stats-component-track">
-                      <i
-                        className={row.value < 0 ? "stats-component-bar stats-component-bar-negative" : "stats-component-bar"}
-                        style={{ width: `${percent}%` }}
+            {seasonPoints.length ? (
+              <svg
+                aria-label="Season stats score curve"
+                className="le-svg"
+                onMouseLeave={() => setHoverIndex(null)}
+                onMouseMove={(event) => {
+                  if (seasonPoints.length <= 1) {
+                    setHoverIndex(0);
+                    return;
+                  }
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  const x = ((event.clientX - rect.left) / rect.width) * chart.width;
+                  const idx = clamp(Math.round(((x - chart.left) / plotW) * (seasonPoints.length - 1)), 0, seasonPoints.length - 1);
+                  setHoverIndex(idx);
+                }}
+                viewBox={`0 0 ${chart.width} ${chart.height}`}
+              >
+                <defs>
+                  <linearGradient id="se-area" x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="0%" stopColor="#2dd4a7" stopOpacity="0.35" />
+                    <stop offset="100%" stopColor="#2dd4a7" stopOpacity="0" />
+                  </linearGradient>
+                </defs>
+                {yTicks.map((tick) => (
+                  <g key={tick}>
+                    <line
+                      className="le-grid-line"
+                      x1={chart.left}
+                      x2={chart.width - chart.right}
+                      y1={yAt(tick)}
+                      y2={yAt(tick)}
+                    />
+                    <text className="le-axis" textAnchor="end" x={chart.left - 8} y={yAt(tick) + 4}>
+                      {formatNumber(tick, 0)}
+                    </text>
+                  </g>
+                ))}
+                {seasonPoints.map((item, index) => {
+                  const step = Math.max(1, Math.ceil(seasonPoints.length / 8));
+                  if (index % step !== 0 && index !== seasonPoints.length - 1) {
+                    return null;
+                  }
+                  return (
+                    <text className="le-axis" key={`${item.season}:${index}`} textAnchor="middle" x={xAt(index)} y={chart.height - 14}>
+                      {item.season}
+                    </text>
+                  );
+                })}
+                {areaPath ? <path d={areaPath} fill="url(#se-area)" /> : null}
+                {seasonPoints.length > 1 ? (
+                  <path d={linePath} fill="none" stroke="#2dd4a7" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" />
+                ) : null}
+                {tipPoint ? (
+                  <>
+                    <line
+                      stroke="rgba(255,255,255,0.25)"
+                      strokeDasharray="4 5"
+                      x1={tipX}
+                      x2={tipX}
+                      y1={chart.top}
+                      y2={chart.top + plotH}
+                    />
+                    <circle cx={tipX} cy={tipY} fill="#2dd4a7" r="6" stroke="#0b1018" strokeWidth="3" />
+                    <g transform={`translate(${tipLeft ? tipX - 12 : tipX + 12}, ${clamp(tipY - 30, chart.top, chart.top + plotH - 28)})`}>
+                      <rect
+                        fill="#121a27"
+                        height="26"
+                        rx="6"
+                        stroke="rgba(255,255,255,0.12)"
+                        width={tipLabel.length * 6.5 + 16}
+                        x={tipLeft ? -(tipLabel.length * 6.5 + 16) : 0}
                       />
-                    </div>
-                    <strong>{row.label.includes("TS") || row.label === "WS/48" ? formatSigned(row.value, 4) : formatNumber(row.value, 3)}</strong>
-                  </div>
-                );
-              })}
-            </div>
+                      <text className="le-tip" x={tipLeft ? -(tipLabel.length * 6.5 + 8) : 8} y="17">
+                        {tipLabel}
+                      </text>
+                    </g>
+                  </>
+                ) : null}
+              </svg>
+            ) : (
+              <p className="le-muted">No scored seasons available for this selection.</p>
+            )}
+            <p className="le-legend">
+              {tipPoint
+                ? `Peak season: ${seasonPoints[peakIndex].season} (${formatNumber(seasonPoints[peakIndex].points, 2)} pts)`
+                : "Select a player to inspect season trajectory."}
+            </p>
           </section>
 
-          <section className="stats-panel stats-statline-panel" aria-label="Selected player stat line">
-            <div className="stats-panel-heading">
-              <h2>Stat Line</h2>
+          <section className="le-card" aria-label="Selected player stat line">
+            <div className="le-card-head">
+              <h3>{playerName} - Averaged Stat Line ({selectedScope.label})</h3>
+              {selectedScope.storedPoints ? (
+                <span className="le-legend">Stored: {formatNumber(selectedScope.storedPoints, 2)}</span>
+              ) : null}
             </div>
-            <div className="stats-statline-grid">
+            <div className="se-statline">
               {STAT_LINE_FIELDS.map((field) => (
-                <div className="stats-statline-tile" key={field.key}>
+                <div className="se-statline-tile" key={field.key}>
                   <span>{field.label}</span>
                   <strong>{formatOptional(selectedScore.statLine[field.key], field.digits)}</strong>
                 </div>
@@ -1095,30 +1523,62 @@ export default function StatsEnginePage() {
             </div>
           </section>
 
-          <section className="stats-panel stats-season-panel" aria-label="Season scoring rows">
-            <div className="stats-panel-heading">
-              <h2>Season Rows</h2>
-              {selectedScore.issueCount ? <span>{selectedScore.issueCount} notes</span> : null}
+          <section className="le-card" aria-label="Score component breakdown">
+            <div className="le-card-head">
+              <h3>Component Breakdown</h3>
             </div>
-            <table>
+            <div className="se-comp-list">
+              {componentRows.map((row) => {
+                const percent = Math.min(100, (Math.abs(row.value) / maxComponent) * 100);
+
+                return (
+                  <div className="se-comp-row" key={row.label}>
+                    <span>{row.label}</span>
+                    <div className="se-comp-track">
+                      <i
+                        className={row.value < 0 ? "se-comp-bar is-neg" : "se-comp-bar"}
+                        style={{ width: `${percent}%` }}
+                      />
+                    </div>
+                    <strong>
+                      {row.label.includes("TS") || row.label === "WS/48"
+                        ? formatSigned(row.value, 4)
+                        : formatNumber(row.value, 3)}
+                    </strong>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="le-card" aria-label="Season scoring breakdown">
+            <div className="le-card-head">
+              <h3>{playerName} - Season-by-Season Breakdown</h3>
+              {seasonPoints.length > 8 ? (
+                <button className="le-link" onClick={() => setShowAllSeasons((value) => !value)} type="button">
+                  {showAllSeasons ? "Show recent 8" : `Show all ${seasonPoints.length}`}
+                </button>
+              ) : null}
+            </div>
+            <table className="le-table">
               <thead>
                 <tr>
                   <th>Season</th>
                   <th>Team</th>
-                  <th>Base</th>
-                  <th>Eff</th>
-                  <th>Score</th>
+                  <th>Base Index</th>
+                  <th>Eff. Mod.</th>
+                  <th>Total Score</th>
                 </tr>
               </thead>
               <tbody>
-                {recentSeasonScores.length ? (
-                  recentSeasonScores.map((seasonScore) => (
-                    <tr key={`${seasonScore.season}:${seasonScore.team}`}>
+                {seasonRows.length ? (
+                  seasonRows.map((seasonScore, index) => (
+                    <tr key={`${seasonScore.season}:${seasonScore.team}:${index}`}>
                       <td>{seasonScore.season}</td>
-                      <td>{seasonScore.team}</td>
+                      <td>{seasonScore.team || "-"}</td>
                       <td>{formatNumber(seasonScore.baseIndex, 3)}</td>
-                      <td>{formatNumber(seasonScore.efficiencyModifier, 3)}</td>
-                      <td>{formatNumber(seasonScore.points, 2)}</td>
+                      <td>{formatNumber(seasonScore.efficiencyModifier, 3)}x</td>
+                      <td className="le-strong">{formatNumber(seasonScore.points, 2)} pts</td>
                     </tr>
                   ))
                 ) : (
@@ -1128,45 +1588,73 @@ export default function StatsEnginePage() {
                 )}
               </tbody>
             </table>
+            <p className="le-table-foot">
+              Average Score: <strong>{formatNumber(selectedScore.points, 2)}</strong> | Scored Seasons:{" "}
+              <strong>{formatNumber(selectedScore.scoredSeasons, 0)}</strong>
+              {selectedScore.issueCount ? ` | Notes: ${selectedScore.issueCount}` : ""}
+            </p>
           </section>
 
-          <section className="stats-panel stats-ranking-panel" aria-label="Career stats ranking">
-            <div className="stats-panel-heading">
-              <h2>Career Ranking</h2>
-            </div>
-            <table>
-              <thead>
-                <tr>
-                  <th>Rank</th>
-                  <th>Player</th>
-                  <th>Score</th>
-                </tr>
-              </thead>
-              <tbody>
-                {careerRankings.map((row, index) => (
-                  <tr key={`${row.player.id ?? row.player.name}:career`}>
-                    <td>
-                      <span className="stats-rank-pill">{index + 1}</span>
-                    </td>
-                    <td>{row.player.name}</td>
-                    <td>{formatNumber(row.score.points, 2)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-
-          <section className="stats-panel stats-code-panel" aria-label="Current stats weights object">
-            <div className="stats-panel-heading">
-              <h2>STATS_ENGINE_WEIGHTS</h2>
-              <button type="button" onClick={copyWeights}>
-                {copied ? "Copied" : "Copy"}
-              </button>
-            </div>
+          <details className="le-card le-code">
+            <summary>STATS_ENGINE_WEIGHTS object</summary>
             <pre>{weightsCode}</pre>
-          </section>
-        </div>
-      </section>
+          </details>
+        </section>
+
+        {/* RIGHT: leaderboard */}
+        <aside className="le-panel le-right" aria-label="Ranking sandbox and leaderboard">
+          <h2 className="le-title">Ranking Sandbox &amp; Leaderboard</h2>
+          <div className="le-search-row">
+            <input
+              aria-label="Search leaderboard"
+              onChange={(event) => setLeaderboardSearch(event.target.value)}
+              placeholder="Search players..."
+              type="search"
+              value={leaderboardSearch}
+            />
+            <button className="le-btn" onClick={() => setLeaderboardSearch("")} type="button">
+              Recalculate
+            </button>
+          </div>
+
+          <div className="le-lb-head">
+            <span>Rank</span>
+            <span>Player</span>
+            <span>Base</span>
+            <span>Eff.</span>
+            <span>Total</span>
+          </div>
+          <ol className="le-lb">
+            {playersLoading ? <li className="le-muted">Loading players...</li> : null}
+            {visibleLeaderboard.rows.map((row) => {
+              const isActive = row.player.name === playerName;
+
+              return (
+                <li key={`${row.player.id ?? row.player.name}-${row.rank}`}>
+                  <button
+                    className={isActive ? "le-row is-active" : "le-row"}
+                    onClick={() => selectPlayer(row.player)}
+                    type="button"
+                  >
+                    <span className={`le-rank${row.rank <= 3 ? " is-top" : ""}`}>#{row.rank}</span>
+                    <span className="le-row-name">
+                      <strong>{row.player.name}</strong>
+                      <small>{formatNumber(row.score.scoredSeasons, 0)} Yrs</small>
+                    </span>
+                    <span>{formatNumber(row.score.averageBaseIndex, 2)}</span>
+                    <span>{formatNumber(row.score.averageEfficiencyModifier, 2)}x</span>
+                    <span className="le-row-total">{formatNumber(row.score.points, 2)}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+          <p className="le-lb-foot">
+            Showing {visibleLeaderboard.rows.length} of {visibleLeaderboard.total} players - Preset:{" "}
+            {ENGINE_PRESETS[activePreset].name}
+          </p>
+        </aside>
+      </div>
     </main>
   );
 }

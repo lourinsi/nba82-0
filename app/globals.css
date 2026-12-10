@@ -1232,7 +1232,9 @@ select {
   color: #f4f2ec;
   display: grid;
   grid-template-columns: minmax(286px, 360px) minmax(0, 1fr);
+  margin: 0 auto;
   min-height: calc(100svh - var(--site-topbar-height));
+  width: min(100%, 1320px);
 }
 
 .legacy-engine-page button {
@@ -1792,7 +1794,9 @@ select {
   color: #f4f2ec;
   display: grid;
   grid-template-columns: minmax(286px, 360px) minmax(0, 1fr);
+  margin: 0 auto;
   min-height: calc(100svh - var(--site-topbar-height));
+  width: min(100%, 1320px);
 }
 
 .stats-engine-page button {
