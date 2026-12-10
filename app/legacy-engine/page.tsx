@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ACCOLADE_WEIGHTS as BASE_ACCOLADE_WEIGHTS,
   applyBaseAccoladeWeights,
 } from "../accoladeWeights";
 import { getCachedPlayers, loadPlayers, requestApiJson } from "../apiClient";
+import "./legacy-engine.css";
 
 function createInitialWeights(): AccoladeValues {
   return { ...BASE_ACCOLADE_WEIGHTS };
@@ -415,13 +416,171 @@ function weightsObjectString(weights: AccoladeValues) {
   return `const ACCOLADE_WEIGHTS = {\n${lines.join("\n")}\n};`;
 }
 
-function SliderNumberControl({
+
+type WeightGroup = {
+  id: string;
+  title: string;
+  icon: string;
+  keys: AccoladeKey[];
+};
+
+const ABA_RETRO_KEYS = ACCOLADE_FIELDS.filter(
+  (field) => field.key.startsWith("aba_") || field.key.startsWith("estimated_"),
+).map((field) => field.key);
+
+const WEIGHT_GROUPS: WeightGroup[] = [
+  {
+    id: "hardware",
+    title: "Hardware & Peak Awards",
+    icon: "TR",
+    keys: ["finals_mvp_count", "mvp_count", "mvp_shares", "dpoy_count", "dpoy_shares"],
+  },
+  {
+    id: "teams",
+    title: "All-NBA, Defense & Rookie Teams",
+    icon: "TM",
+    keys: ["all_nba_1st", "all_nba_2nd", "all_nba_3rd", "all_def_1st", "all_def_2nd", "all_rookie_1st", "all_rookie_2nd"],
+  },
+  {
+    id: "stats",
+    title: "Stat Titles",
+    icon: "ST",
+    keys: ["scoring_titles", "assist_titles", "rebound_titles", "three_point_titles", "steal_titles", "block_titles"],
+  },
+  {
+    id: "misc",
+    title: "Rings, All-Star & Miscellaneous",
+    icon: "RG",
+    keys: [
+      "championship_rings",
+      "all_star_selections",
+      "all_star_mvp_count",
+      "three_point_contest_wins",
+      "6moy",
+      "most_improved",
+      "roy_won",
+      "seasons_played",
+      "games_started",
+    ],
+  },
+  { id: "aba", title: "ABA & Retro Awards", icon: "AB", keys: ABA_RETRO_KEYS },
+];
+
+const GROUP_BY_KEY = new Map<AccoladeKey, string>(
+  WEIGHT_GROUPS.flatMap((group) => group.keys.map((key) => [key, group.id] as [AccoladeKey, string])),
+);
+const FIELD_BY_KEY = new Map<AccoladeKey, AccoladeField>(ACCOLADE_FIELDS.map((field) => [field.key, field]));
+const GROUP_COLORS: Record<string, string> = {
+  hardware: "#2dd4a7",
+  teams: "#4f8cff",
+  stats: "#f5b942",
+  misc: "#a78bfa",
+  aba: "#f472b6",
+};
+
+type EnginePreset = {
+  name: string;
+  engine: (base: EngineParams) => EngineParams;
+  groupScale?: Partial<Record<string, number>>;
+};
+
+const ENGINE_PRESETS: EnginePreset[] = [
+  { name: "Balanced (Default)", engine: (base) => base },
+  {
+    name: "Peak Dominance",
+    engine: (base) => ({
+      ...base,
+      descentExponent: base.descentExponent * 1.3,
+      ascentMultiplier: base.ascentMultiplier * 0.5,
+    }),
+  },
+  {
+    name: "Longevity Heavy",
+    engine: (base) => ({
+      ...base,
+      descentExponent: base.descentExponent * 0.6,
+      ascentMultiplier: Math.max(base.ascentMultiplier * 6, 0.006),
+    }),
+  },
+  { name: "Hardware Heavy", engine: (base) => base, groupScale: { hardware: 1.35, teams: 1.1, misc: 0.9 } },
+];
+
+const LEADERBOARD_LIMIT = 25;
+
+function ordinal(value: number) {
+  return `#${value}`;
+}
+
+function DraftNumberInput({
+  label,
+  value,
+  digits,
+  step,
+  min,
+  max,
+  className,
+  onCommit,
+}: {
+  label: string;
+  value: number;
+  digits: number;
+  step: number;
+  min: number;
+  max: number;
+  className: string;
+  onCommit: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+
+  function commit() {
+    if (draft === null) {
+      return;
+    }
+
+    const parsed = Number(draft.trim());
+
+    if (draft.trim() !== "" && Number.isFinite(parsed)) {
+      onCommit(clamp(parsed, min, max));
+    }
+
+    setDraft(null);
+  }
+
+  return (
+    <input
+      aria-label={label}
+      className={className}
+      inputMode="decimal"
+      onBlur={commit}
+      onChange={(event) => setDraft(event.target.value)}
+      onFocus={(event) => event.currentTarget.select()}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.currentTarget.blur();
+        } else if (event.key === "Escape") {
+          setDraft(null);
+          event.currentTarget.blur();
+        } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+          event.preventDefault();
+          const direction = event.key === "ArrowUp" ? 1 : -1;
+          onCommit(clamp(Number((value + direction * step).toFixed(6)), min, max));
+          setDraft(null);
+        }
+      }}
+      type="text"
+      value={draft ?? String(Number(value.toFixed(digits === 0 ? 0 : Math.max(digits, 4))))}
+    />
+  );
+}
+
+function WeightSlider({
   label,
   value,
   min,
   max,
   step,
   digits,
+  editing,
   onChange,
 }: {
   label: string;
@@ -430,65 +589,84 @@ function SliderNumberControl({
   max: number;
   step: number;
   digits: number;
+  editing?: boolean;
   onChange: (value: number) => void;
 }) {
-  const normalizedValue = clamp(value, min, max);
+  const normalized = clamp(value, min, max);
+  const percent = max > min ? ((normalized - min) / (max - min)) * 100 : 0;
 
-  function commit(rawValue: string) {
-    const nextValue = clamp(numberValue(Number(rawValue)), min, max);
-    const roundedValue = step >= 1 ? Math.round(nextValue) : nextValue;
-    onChange(roundedValue);
+  if (editing) {
+    return (
+      <div className="le-edit-row">
+        <span className="le-slider-label">{label}</span>
+        <DraftNumberInput
+          className="le-num le-num-edit"
+          digits={digits}
+          label={`${label} weight`}
+          max={1000}
+          min={0}
+          onCommit={onChange}
+          step={step}
+          value={value}
+        />
+      </div>
+    );
+  }
+
+  function commit(raw: string) {
+    const next = clamp(numberValue(Number(raw)), min, max);
+    onChange(step >= 1 ? Math.round(next) : next);
   }
 
   return (
-    <label className="legacy-control">
-      <span className="legacy-control-label">
-        <span>{label}</span>
-        <strong>{formatNumber(normalizedValue, digits)}</strong>
-      </span>
-      <span className="legacy-control-inputs">
-        <input
-          aria-label={`${label} slider`}
-          max={max}
-          min={min}
-          onChange={(event) => commit(event.target.value)}
-          step={step}
-          type="range"
-          value={normalizedValue}
-        />
-        <input
-          aria-label={label}
-          max={max}
-          min={min}
-          onChange={(event) => commit(event.target.value)}
-          step={step}
-          type="number"
-          value={normalizedValue}
-        />
-      </span>
-    </label>
+    <div className="le-slider">
+      <span className="le-slider-label">{label}</span>
+      <input
+        aria-label={`${label} slider`}
+        className="le-range"
+        max={max}
+        min={min}
+        onChange={(event) => commit(event.target.value)}
+        step={step}
+        style={{ ["--pct" as string]: `${percent}%` }}
+        type="range"
+        value={normalized}
+      />
+      <DraftNumberInput
+        className="le-num"
+        digits={digits}
+        label={label}
+        max={max}
+        min={min}
+        onCommit={(next) => onChange(step >= 1 ? Math.round(next) : next)}
+        step={step}
+        value={value}
+      />
+    </div>
   );
 }
 
-function MetricCard({
+function StatCard({
   label,
   value,
-  variant,
+  children,
+  tone,
 }: {
   label: string;
   value: string;
-  variant?: "accent" | "warm";
+  children?: React.ReactNode;
+  tone?: "accent";
 }) {
   return (
-    <div className="legacy-metric">
-      <span>{label}</span>
-      <strong className={variant ? `legacy-metric-${variant}` : undefined}>{value}</strong>
+    <div className={`le-stat${tone ? ` le-stat-${tone}` : ""}`}>
+      <span className="le-stat-label">{label}</span>
+      <strong className="le-stat-value">{value}</strong>
+      <div className="le-stat-foot">{children}</div>
     </div>
   );
 }
 
 export default function LegacyEnginePage() {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [defaultWeights, setDefaultWeights] = useState<AccoladeValues>(createDefaultWeights);
   const [engineDefaults, setEngineDefaults] = useState<EngineParams>(legacyEngineFallbackParams);
   const [weights, setWeights] = useState<AccoladeValues>(createDefaultWeights);
@@ -497,53 +675,102 @@ export default function LegacyEnginePage() {
   const [historyPlayers, setHistoryPlayers] = useState<HistoryPlayer[]>([]);
   const [playersLoading, setPlayersLoading] = useState(false);
   const [playersError, setPlayersError] = useState<string | null>(null);
-  const [playerSearch, setPlayerSearch] = useState(TEST_PLAYER_NAME);
-  const [playerSearchFocused, setPlayerSearchFocused] = useState(false);
+  const [playerSearch, setPlayerSearch] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [selectedHistoryPlayer, setSelectedHistoryPlayer] = useState<HistoryPlayer | null>(null);
   const [copied, setCopied] = useState(false);
+  const [leaderboardSearch, setLeaderboardSearch] = useState("");
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({ hardware: true });
+  const [includeAba, setIncludeAba] = useState(true);
+  const [showAllBreakdown, setShowAllBreakdown] = useState(false);
+  const [editMode, setEditMode] = useState(false);
+  const [activePreset, setActivePreset] = useState(0);
+  const [hover, setHover] = useState<number | null>(null);
 
-  const score = useMemo(() => calculateLegacyScore(player, weights, engine), [engine, player, weights]);
-  const curveLow = useMemo(() => {
-    let lowSeason = 1;
-    let lowModifier = curveModifier(1, engine);
+  const playerName = selectedHistoryPlayer?.name ?? TEST_PLAYER_NAME;
 
-    for (let season = 1; season <= 35; season += 0.25) {
-      const modifier = curveModifier(season, engine);
+  const effectiveWeights = useMemo(() => {
+    const preset = ENGINE_PRESETS[activePreset];
+    const next = { ...weights };
 
-      if (modifier < lowModifier) {
-        lowSeason = season;
-        lowModifier = modifier;
+    for (const field of ACCOLADE_FIELDS) {
+      const group = GROUP_BY_KEY.get(field.key);
+      let scale = group ? preset.groupScale?.[group] ?? 1 : 1;
+
+      if (group === "aba" && !includeAba) {
+        scale = 0;
       }
+
+      next[field.key] = weights[field.key] * scale;
     }
 
-    return { season: lowSeason, modifier: lowModifier };
-  }, [engine]);
-  const rankings = useMemo(
-    () =>
-      [
-        { name: selectedHistoryPlayer?.name ?? TEST_PLAYER_NAME, score },
-        ...PRESET_PROFILES.map((profile) => ({
-          name: profile.name,
-          score: calculateLegacyScore(profile.accolades, weights, engine),
-        })),
-      ].sort((a, b) => b.score.totalLegacyScore - a.score.totalLegacyScore),
-    [engine, score, selectedHistoryPlayer, weights],
+    return next;
+  }, [activePreset, includeAba, weights]);
+
+  const effectiveEngine = useMemo(() => ENGINE_PRESETS[activePreset].engine(engine), [activePreset, engine]);
+
+  const score = useMemo(
+    () => calculateLegacyScore(player, effectiveWeights, effectiveEngine),
+    [effectiveEngine, player, effectiveWeights],
   );
-  const weightsCode = useMemo(() => weightsObjectString(weights), [weights]);
-  const filteredHistoryPlayers = useMemo(() => {
-    const normalizedQuery =
-      normalizeSearchValue(playerSearch) === normalizeSearchValue(TEST_PLAYER_NAME)
-        ? ""
-        : normalizeSearchValue(playerSearch);
-    const candidates = normalizedQuery
-      ? historyPlayers.filter((historyPlayer) =>
-          normalizeSearchValue(historyPlayer.name).includes(normalizedQuery),
-        )
+
+  const groupTotals = useMemo(() => {
+    const totals: Record<string, number> = {};
+
+    for (const item of score.breakdown) {
+      const group = GROUP_BY_KEY.get(item.key) ?? "misc";
+      totals[group] = (totals[group] ?? 0) + item.basePoints;
+    }
+
+    return totals;
+  }, [score.breakdown]);
+
+  const curve = useMemo(() => {
+    const points = Array.from({ length: 35 }, (_, index) => ({
+      season: index + 1,
+      modifier: curveModifier(index + 1, effectiveEngine),
+    }));
+    const values = points.map((point) => point.modifier);
+    const low = points.reduce((best, point) => (point.modifier < best.modifier ? point : best), points[0]);
+
+    return { points, min: Math.min(...values), max: Math.max(...values), low };
+  }, [effectiveEngine]);
+
+  const leaderboard = useMemo(() => {
+    const rows = historyPlayers.map((historyPlayer) => {
+      const rowScore = calculateLegacyScore(playerAccoladesToInput(historyPlayer), effectiveWeights, effectiveEngine);
+
+      return { name: historyPlayer.name, source: historyPlayer, score: rowScore, custom: false };
+    });
+
+    if (!selectedHistoryPlayer) {
+      rows.push({ name: TEST_PLAYER_NAME, source: null as unknown as HistoryPlayer, score, custom: true });
+    }
+
+    rows.sort((a, b) => b.score.totalLegacyScore - a.score.totalLegacyScore || a.name.localeCompare(b.name));
+
+    return rows.map((row, index) => ({ ...row, rank: index + 1 }));
+  }, [effectiveEngine, effectiveWeights, historyPlayers, score, selectedHistoryPlayer]);
+
+  const activeRank = leaderboard.find((row) => row.name === playerName)?.rank ?? null;
+
+  const visibleLeaderboard = useMemo(() => {
+    const query = normalizeSearchValue(leaderboardSearch);
+    const filtered = query ? leaderboard.filter((row) => normalizeSearchValue(row.name).includes(query)) : leaderboard;
+
+    return { rows: filtered.slice(0, LEADERBOARD_LIMIT), total: filtered.length };
+  }, [leaderboard, leaderboardSearch]);
+
+  const pickerResults = useMemo(() => {
+    const query = normalizeSearchValue(playerSearch);
+    const matches = query
+      ? historyPlayers.filter((historyPlayer) => normalizeSearchValue(historyPlayer.name).includes(query))
       : historyPlayers;
 
-    return candidates.slice(0, 10);
+    return matches.slice(0, 10);
   }, [historyPlayers, playerSearch]);
-  const showPlayerOptions = playerSearchFocused && !playersError;
+
+  const weightsCode = useMemo(() => weightsObjectString(weights), [weights]);
 
   useEffect(() => {
     let active = true;
@@ -588,11 +815,9 @@ export default function LegacyEnginePage() {
         const players = cachedPlayers ?? (await loadPlayers<HistoryPlayer>());
         const sortedPlayers = sortHistoryPlayers(players);
 
-        if (!active) {
-          return;
+        if (active) {
+          setHistoryPlayers(sortedPlayers);
         }
-
-        setHistoryPlayers(sortedPlayers);
       } catch (error) {
         if (active) {
           setPlayersError(error instanceof Error ? error.message : "Unable to load players");
@@ -610,172 +835,6 @@ export default function LegacyEnginePage() {
       active = false;
     };
   }, []);
-
-  const drawCurve = useCallback(() => {
-    const canvas = canvasRef.current;
-    const parent = canvas?.parentElement;
-
-    if (!canvas || !parent) {
-      return;
-    }
-
-    const rect = parent.getBoundingClientRect();
-    const width = Math.max(320, Math.floor(rect.width));
-    const height = Math.max(260, Math.floor(rect.height));
-    const dpr = window.devicePixelRatio || 1;
-
-    canvas.width = Math.floor(width * dpr);
-    canvas.height = Math.floor(height * dpr);
-    canvas.style.width = `${width}px`;
-    canvas.style.height = `${height}px`;
-
-    const context = canvas.getContext("2d");
-
-    if (!context) {
-      return;
-    }
-
-    context.setTransform(dpr, 0, 0, dpr, 0, 0);
-    context.clearRect(0, 0, width, height);
-
-    const padding = { left: 54, right: 22, top: 24, bottom: 42 };
-    const plotWidth = width - padding.left - padding.right;
-    const plotHeight = height - padding.top - padding.bottom;
-    const data = Array.from({ length: 137 }, (_, index) => {
-      const season = 1 + index * 0.25;
-
-      return { season, modifier: curveModifier(season, engine) };
-    });
-    const maxModifier = Math.max(...data.map((point) => point.modifier), score.uShapeModifier, 0.01);
-    const yMax = maxModifier * 1.08;
-    const xForSeason = (season: number) => padding.left + ((season - 1) / 34) * plotWidth;
-    const yForModifier = (modifier: number) =>
-      padding.top + (1 - modifier / (yMax || 1)) * plotHeight;
-
-    context.save();
-    context.strokeStyle = "rgba(255, 255, 255, 0.08)";
-    context.fillStyle = "rgba(244, 242, 236, 0.68)";
-    context.font = "700 11px Arial, Helvetica, sans-serif";
-    context.lineWidth = 1;
-
-    for (let index = 0; index <= 4; index += 1) {
-      const y = padding.top + (plotHeight / 4) * index;
-      const value = yMax - (yMax / 4) * index;
-      context.beginPath();
-      context.moveTo(padding.left, y);
-      context.lineTo(width - padding.right, y);
-      context.stroke();
-      context.textAlign = "right";
-      context.textBaseline = "middle";
-      context.fillText(formatNumber(value, 2), padding.left - 10, y);
-    }
-
-    [1, 5, 10, 15, 20, 25, 30, 35].forEach((season) => {
-      const x = xForSeason(season);
-      context.beginPath();
-      context.moveTo(x, padding.top);
-      context.lineTo(x, height - padding.bottom);
-      context.stroke();
-      context.textAlign = "center";
-      context.textBaseline = "top";
-      context.fillText(String(season), x, height - padding.bottom + 12);
-    });
-    context.restore();
-
-    context.save();
-    context.beginPath();
-    data.forEach((point, index) => {
-      const x = xForSeason(point.season);
-      const y = yForModifier(point.modifier);
-
-      if (index === 0) {
-        context.moveTo(x, y);
-      } else {
-        context.lineTo(x, y);
-      }
-    });
-    context.lineTo(xForSeason(35), yForModifier(0));
-    context.lineTo(xForSeason(1), yForModifier(0));
-    context.closePath();
-
-    const areaFill = context.createLinearGradient(0, padding.top, 0, height - padding.bottom);
-    areaFill.addColorStop(0, "rgba(49, 214, 161, 0.22)");
-    areaFill.addColorStop(1, "rgba(49, 214, 161, 0.02)");
-    context.fillStyle = areaFill;
-    context.fill();
-    context.restore();
-
-    context.save();
-    context.beginPath();
-    data.forEach((point, index) => {
-      const x = xForSeason(point.season);
-      const y = yForModifier(point.modifier);
-
-      if (index === 0) {
-        context.moveTo(x, y);
-      } else {
-        context.lineTo(x, y);
-      }
-    });
-
-    const stroke = context.createLinearGradient(padding.left, 0, width - padding.right, 0);
-    stroke.addColorStop(0, "#31d6a1");
-    stroke.addColorStop(0.58, "#7ac7ff");
-    stroke.addColorStop(1, "#ff8a2a");
-    context.strokeStyle = stroke;
-    context.lineCap = "round";
-    context.lineJoin = "round";
-    context.lineWidth = 3;
-    context.stroke();
-    context.restore();
-
-    const markerSeason = clamp(score.seasons, 1, 35);
-    const markerModifier = curveModifier(markerSeason, engine);
-    const markerX = xForSeason(markerSeason);
-    const markerY = yForModifier(markerModifier);
-
-    context.save();
-    context.strokeStyle = "rgba(255, 255, 255, 0.28)";
-    context.setLineDash([5, 7]);
-    context.beginPath();
-    context.moveTo(markerX, padding.top);
-    context.lineTo(markerX, height - padding.bottom);
-    context.stroke();
-    context.setLineDash([]);
-    context.fillStyle = "#ff8a2a";
-    context.strokeStyle = "#151923";
-    context.lineWidth = 4;
-    context.beginPath();
-    context.arc(markerX, markerY, 8, 0, Math.PI * 2);
-    context.fill();
-    context.stroke();
-    context.fillStyle = "#f4f2ec";
-    context.font = "800 12px Arial, Helvetica, sans-serif";
-    context.textAlign = markerX > width - 148 ? "right" : "left";
-    context.textBaseline = "middle";
-    context.fillText(
-      `${formatNumber(markerModifier, 4)} modifier`,
-      markerX > width - 148 ? markerX - 14 : markerX + 14,
-      clamp(markerY - 16, padding.top + 12, height - padding.bottom - 12),
-    );
-    context.restore();
-  }, [engine, score.seasons, score.uShapeModifier]);
-
-  useEffect(() => {
-    drawCurve();
-
-    const canvas = canvasRef.current;
-    const parent = canvas?.parentElement;
-
-    if (!parent) {
-      return;
-    }
-
-    const resizeObserver = new ResizeObserver(drawCurve);
-    resizeObserver.observe(parent);
-
-    return () => resizeObserver.disconnect();
-  }, [drawCurve]);
 
   useEffect(() => {
     if (!copied) {
@@ -797,88 +856,186 @@ export default function LegacyEnginePage() {
   }
 
   function updateWeight(key: AccoladeKey, value: number) {
-    setWeights((currentWeights) => ({ ...currentWeights, [key]: value }));
-  }
-
-  function updatePlayer(key: AccoladeKey, value: number) {
-    const field = ACCOLADE_FIELDS.find((candidate) => candidate.key === key);
-    setPlayer((currentPlayer) => ({
-      ...currentPlayer,
-      [key]: field ? normalizeFieldCount(field, value) : Math.round(value),
-    }));
+    setWeights((current) => ({ ...current, [key]: value }));
   }
 
   function updateEngine(key: keyof EngineParams, value: number) {
-    setEngine((currentEngine) => ({ ...currentEngine, [key]: value }));
+    setEngine((current) => ({ ...current, [key]: value }));
   }
 
   function selectHistoryPlayer(historyPlayer: HistoryPlayer) {
     setSelectedHistoryPlayer(historyPlayer);
-    setPlayerSearch(historyPlayer.name);
     setPlayer(playerAccoladesToInput(historyPlayer));
-    setPlayerSearchFocused(false);
+    setPlayerSearch("");
+    setPickerOpen(false);
   }
 
   function resetPlayer() {
     setSelectedHistoryPlayer(null);
-    setPlayerSearch(TEST_PLAYER_NAME);
-    setPlayerSearchFocused(false);
     setPlayer(createDefaultPlayer());
+    setPlayerSearch("");
+    setPickerOpen(false);
   }
 
+  function resetAll() {
+    setWeights(defaultWeights);
+    setEngine(engineDefaults);
+    setActivePreset(0);
+    setIncludeAba(true);
+  }
+
+  function toggleGroup(id: string) {
+    setOpenGroups((current) => ({ ...current, [id]: !current[id] }));
+  }
+
+  // Chart geometry
+  const chart = { width: 760, height: 300, left: 52, right: 20, top: 20, bottom: 38 };
+  const plotW = chart.width - chart.left - chart.right;
+  const plotH = chart.height - chart.top - chart.bottom;
+  const yPad = (curve.max - curve.min) * 0.12 || 0.1;
+  const yMin = curve.min - yPad;
+  const yMax = curve.max + yPad;
+  const xAt = (season: number) => chart.left + ((season - 1) / 34) * plotW;
+  const yAt = (modifier: number) => chart.top + (1 - (modifier - yMin) / (yMax - yMin)) * plotH;
+  const linePath = curve.points
+    .map((point, index) => `${index ? "L" : "M"}${xAt(point.season).toFixed(1)},${yAt(point.modifier).toFixed(1)}`)
+    .join(" ");
+  const areaPath = `${linePath} L${xAt(35)},${chart.top + plotH} L${xAt(1)},${chart.top + plotH} Z`;
+  const markerSeason = clamp(Math.round(score.seasons), 1, 35);
+  const markerPoint = curve.points[markerSeason - 1];
+  const hoverPoint = hover ? curve.points[hover - 1] : null;
+  const tipPoint = hoverPoint ?? markerPoint;
+  const tipX = xAt(tipPoint.season);
+  const tipY = yAt(tipPoint.modifier);
+  const tipLeft = tipX > chart.width - 190;
+  const tipLabel = hoverPoint
+    ? `${hoverPoint.season} seasons, ${formatNumber(hoverPoint.modifier, 4)}x`
+    : `${playerName} (${markerSeason} seasons, ${formatNumber(markerPoint.modifier, 4)}x)`;
+  const yTicks = Array.from({ length: 5 }, (_, index) => yMin + ((yMax - yMin) / 4) * index);
+
+  const breakdownRows = showAllBreakdown ? score.breakdown : score.breakdown.slice(0, 8);
+  const totalAwards = score.breakdown.reduce(
+    (sum, item) => sum + (item.key === "seasons_played" || item.key === "games_started" ? 0 : item.count),
+    0,
+  );
+
   return (
-    <main className="legacy-engine-page">
-      <aside className="legacy-sidebar" aria-label="Weight configurator">
-        <div className="legacy-sidebar-header">
-          <Link className="legacy-back-link" href="/">
-            82-0
+    <main className="le-page">
+      <header className="le-header">
+        <div className="le-brand">
+          <Link className="le-logo" href="/" aria-label="Back to 82-0">
+            NBA
           </Link>
-          <p className="legacy-eyebrow">Legacy Engine</p>
-          <h1>Simulator</h1>
+          <div>
+            <h1>82-0</h1>
+            <p>
+              Legacy Engine Simulator <span className="le-chip">v2.1 - Production</span>
+            </p>
+          </div>
         </div>
 
-        <div className="legacy-sidebar-actions">
-          <button type="button" onClick={() => setWeights(defaultWeights)}>
-            Reset Weights
-          </button>
-          <button type="button" onClick={copyWeights}>
-            {copied ? "Copied" : "Copy Object"}
-          </button>
-        </div>
-
-        <div className="legacy-weight-list">
-          {ACCOLADE_FIELDS.map((field) => (
-            <SliderNumberControl
-              digits={field.key === "games_started" ? 3 : 2}
-              key={field.key}
-              label={field.label}
-              max={field.weightMax}
-              min={0}
-              onChange={(value) => updateWeight(field.key, value)}
-              step={weightStep(field)}
-              value={weights[field.key]}
-            />
+        <div className="le-presets" role="group" aria-label="Engine presets">
+          <span>Engine Presets:</span>
+          {ENGINE_PRESETS.map((preset, index) => (
+            <button
+              className={index === activePreset ? "is-active" : undefined}
+              key={preset.name}
+              onClick={() => setActivePreset(index)}
+              type="button"
+            >
+              {preset.name}
+            </button>
           ))}
         </div>
-      </aside>
 
-      <section className="legacy-workbench">
-        <header className="legacy-topbar">
-          <div className="legacy-topbar-heading">
-            <div>
-              <p className="legacy-eyebrow">Pro-Peak U-Shape</p>
-              <h2>Engine Parameters</h2>
-            </div>
-            <button type="button" onClick={() => setEngine(engineDefaults)}>
-              Reset U-Shape
+        <div className="le-header-actions">
+          <button className="le-btn" onClick={resetAll} type="button">
+             Reset Weights
+          </button>
+          <button className="le-btn" onClick={copyWeights} type="button">
+            {copied ? "Copied" : "Copy Object"}
+          </button>
+
+          <div className="le-picker">
+            <button
+              aria-expanded={pickerOpen}
+              className="le-player-btn"
+              onClick={() => setPickerOpen((open) => !open)}
+              type="button"
+            >
+              <span className="le-avatar">{playerName.slice(0, 1)}</span>
+              <span className="le-player-meta">
+                <small>Active Player:</small>
+                <strong>
+                  {playerName} ({formatNumber(score.seasons, 0)} Seasons)
+                </strong>
+              </span>
+              <span aria-hidden>v</span>
             </button>
+
+            {pickerOpen ? (
+              <div className="le-picker-menu" role="listbox">
+                <input
+                  aria-label="Search players"
+                  autoFocus
+                  onChange={(event) => setPlayerSearch(event.target.value)}
+                  placeholder={playersLoading ? "Loading players..." : "Search NBA history"}
+                  type="search"
+                  value={playerSearch}
+                />
+                <button
+                  aria-selected={!selectedHistoryPlayer}
+                  className="le-option"
+                  onClick={resetPlayer}
+                  role="option"
+                  type="button"
+                >
+                  <span>{TEST_PLAYER_NAME}</span>
+                  <small>Custom profile</small>
+                </button>
+                {playersError ? <p className="le-muted">Player API unavailable: {playersError}</p> : null}
+                {pickerResults.map((historyPlayer) => (
+                  <button
+                    aria-selected={selectedHistoryPlayer?.name === historyPlayer.name}
+                    className="le-option"
+                    key={`${historyPlayer.id ?? historyPlayer.name}`}
+                    onClick={() => selectHistoryPlayer(historyPlayer)}
+                    role="option"
+                    type="button"
+                  >
+                    <span>{historyPlayer.name}</span>
+                    <small>{formatNumber(numberValue(historyPlayer.accolades?.seasons_played), 0)} yrs</small>
+                  </button>
+                ))}
+                {!playersLoading && !pickerResults.length ? <p className="le-muted">No players found.</p> : null}
+              </div>
+            ) : null}
           </div>
-          <div className="legacy-engine-grid">
+
+          <div className="le-sandbox">
+            <small>Sandbox Mode:</small>
+            <strong>Active - {historyPlayers.length} Players</strong>
+          </div>
+        </div>
+      </header>
+
+      <div className="le-grid">
+        {/* LEFT: parameters */}
+        <aside className="le-panel le-left" aria-label="Engine parameters and weights">
+          <h2 className="le-title">Engine Parameters &amp; Weights</h2>
+
+          <div className="le-card">
+            <div className="le-card-head">
+              <h3>U-Shape Curve Factors</h3>
+              <button className="le-link" onClick={() => setEngine(engineDefaults)} type="button">
+                Reset
+              </button>
+            </div>
             {ENGINE_FIELDS.map((field) => (
-              <SliderNumberControl
+              <WeightSlider
                 digits={field.digits}
                 key={field.key}
-                label={field.label}
+                label={field.label.replace(" Multiplier", " Mult.")}
                 max={field.max}
                 min={field.min}
                 onChange={(value) => updateEngine(field.key, value)}
@@ -887,222 +1044,311 @@ export default function LegacyEnginePage() {
               />
             ))}
           </div>
-        </header>
 
-        <div className="legacy-dashboard">
-          <section className="legacy-panel legacy-player-panel" aria-label="Test player input">
-            <div className="legacy-panel-heading legacy-player-heading">
-              <div className="legacy-player-title-field">
-                <input
-                  aria-autocomplete="list"
-                  aria-controls="legacy-player-options"
-                  aria-expanded={showPlayerOptions}
-                  aria-haspopup="listbox"
-                  aria-label="Search and select test player"
-                  className="legacy-player-name-input"
-                  onBlur={() => window.setTimeout(() => setPlayerSearchFocused(false), 120)}
-                  onChange={(event) => {
-                    const nextValue = event.target.value;
+          <div className="le-card-head le-weights-head">
+            <h3 className="le-subtitle">Accolade Weightings</h3>
+            <div className="le-weights-actions">
+              {editMode ? (
+                <button className="le-link" onClick={() => setWeights(defaultWeights)} type="button">
+                  Reset
+                </button>
+              ) : null}
+              <button
+                className={editMode ? "le-edit-btn is-active" : "le-edit-btn"}
+                onClick={() => setEditMode((value) => !value)}
+                type="button"
+              >
+                {editMode ? "Done" : "Edit"}
+              </button>
+            </div>
+          </div>
+          {editMode ? (
+            <p className="le-legend">Type exact weights. Press Enter or click away to apply. Values are not capped by the slider range.</p>
+          ) : null}
+          {WEIGHT_GROUPS.map((group) => {
+            const open = editMode || Boolean(openGroups[group.id]);
+            const isAba = group.id === "aba";
 
-                    setPlayerSearch(nextValue);
-                    setPlayerSearchFocused(true);
+            return (
+              <div className="le-card le-group" key={group.id}>
+                <div className="le-group-head">
+                  <button
+                    aria-expanded={open}
+                    className="le-group-toggle"
+                    onClick={() => toggleGroup(group.id)}
+                    type="button"
+                  >
+                    <span className="le-dot" style={{ background: GROUP_COLORS[group.id] }} />
+                    <span>{group.title}</span>
+                    <small>{group.keys.length} items</small>
+                    <span aria-hidden className={open ? "le-caret is-open" : "le-caret"}>
+                      v
+                    </span>
+                  </button>
+                  {isAba ? (
+                    <label className="le-switch" title="Include ABA & Retro awards in scoring">
+                      <input checked={includeAba} onChange={(event) => setIncludeAba(event.target.checked)} type="checkbox" />
+                      <span />
+                    </label>
+                  ) : null}
+                </div>
+                {open ? (
+                  <div className="le-group-body">
+                    {group.keys.map((key) => {
+                      const field = FIELD_BY_KEY.get(key);
 
-                    if (selectedHistoryPlayer && nextValue !== selectedHistoryPlayer.name) {
-                      setSelectedHistoryPlayer(null);
-                    }
-                  }}
-                  onFocus={(event) => {
-                    setPlayerSearchFocused(true);
+                      if (!field) {
+                        return null;
+                      }
 
-                    if (!selectedHistoryPlayer && playerSearch === TEST_PLAYER_NAME) {
-                      event.currentTarget.select();
-                    }
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Escape") {
-                      setPlayerSearchFocused(false);
-                    }
-                  }}
-                  placeholder={playersLoading ? "Loading players..." : "Search NBA history"}
-                  role="combobox"
-                  type="search"
-                  value={playerSearch}
-                />
-
-                {playersError ? (
-                  <p className="legacy-player-picker-message">Player API unavailable: {playersError}</p>
-                ) : null}
-
-                {showPlayerOptions ? (
-                  <div className="legacy-player-options" id="legacy-player-options" role="listbox">
-                    <button
-                      aria-selected={!selectedHistoryPlayer}
-                      className="legacy-player-option legacy-player-option-primary"
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={resetPlayer}
-                      role="option"
-                      type="button"
-                    >
-                      <span>{TEST_PLAYER_NAME}</span>
-                      <small>Custom profile</small>
-                    </button>
-                    {playersLoading ? (
-                      <p className="legacy-player-picker-message">Loading players...</p>
-                    ) : filteredHistoryPlayers.length ? (
-                      filteredHistoryPlayers.map((historyPlayer) => (
-                        <button
-                          aria-selected={selectedHistoryPlayer?.name === historyPlayer.name}
-                          className="legacy-player-option"
-                          key={`${historyPlayer.id ?? historyPlayer.name}`}
-                          onMouseDown={(event) => event.preventDefault()}
-                          onClick={() => selectHistoryPlayer(historyPlayer)}
-                          role="option"
-                          type="button"
-                        >
-                          <span>{historyPlayer.name}</span>
-                          <small>
-                            {formatNumber(numberValue(historyPlayer.accolades?.seasons_played), 0)} yrs
-                            {Number.isFinite(Number(historyPlayer.legacy_points))
-                              ? ` | ${formatNumber(numberValue(historyPlayer.legacy_points), 2)} LP`
-                              : ""}
-                          </small>
-                        </button>
-                      ))
-                    ) : (
-                      <p className="legacy-player-picker-message">No players found.</p>
-                    )}
+                      return (
+                        <WeightSlider
+                          digits={key === "games_started" ? 3 : 2}
+                          key={key}
+                          editing={editMode}
+                          label={field.label}
+                          max={field.weightMax}
+                          min={0}
+                          onChange={(value) => updateWeight(key, value)}
+                          step={weightStep(field)}
+                          value={weights[key]}
+                        />
+                      );
+                    })}
                   </div>
                 ) : null}
               </div>
-              <button type="button" onClick={resetPlayer}>
-                Reset Player
-              </button>
+            );
+          })}
+        </aside>
+
+        {/* CENTER: analytics */}
+        <section className="le-center" aria-label="Performance and engine analytics">
+          <h2 className="le-title">Performance &amp; Engine Analytics</h2>
+
+          <div className="le-stats" aria-live="polite">
+            <StatCard label="Base Accolade Points" value={formatNumber(score.basePoints, 2)}>
+              <div className="le-segbar">
+                {WEIGHT_GROUPS.map((group) => {
+                  const share = score.basePoints > 0 ? Math.max(groupTotals[group.id] ?? 0, 0) / score.basePoints : 0;
+
+                  return share > 0 ? (
+                    <span key={group.id} style={{ width: `${share * 100}%`, background: GROUP_COLORS[group.id] }} />
+                  ) : null;
+                })}
+              </div>
+              <p className="le-legend">
+                {WEIGHT_GROUPS.filter((group) => (groupTotals[group.id] ?? 0) > 0)
+                  .slice(0, 3)
+                  .map(
+                    (group) =>
+                      `${group.title.split(" ")[0].replace(",", "")} ${Math.round(
+                        ((groupTotals[group.id] ?? 0) / (score.basePoints || 1)) * 100,
+                      )}%`,
+                  )
+                  .join(" / ")}
+              </p>
+            </StatCard>
+            <StatCard label="U-Shape Modifier" value={`${formatNumber(score.uShapeModifier, 4)}x`}>
+              <p className="le-legend">
+                Seasons: {formatNumber(score.seasons, 0)}
+                <br />
+                Descent {formatNumber(score.descent, 3)} / Ascent {formatNumber(score.ascent, 3)}
+              </p>
+            </StatCard>
+            <StatCard label="Density Bonus" value={`+${formatNumber(score.densityBonus, 2)} pts`}>
+              <p className="le-legend">
+                Density: {formatNumber(score.basePoints / score.seasons, 2)} pts/season
+              </p>
+            </StatCard>
+            <StatCard label="Total Legacy Score" tone="accent" value={formatNumber(score.totalLegacyScore, 2)}>
+              <span className="le-badge">{activeRank ? `Rank ${ordinal(activeRank)} All-Time` : "Unranked"}</span>
+            </StatCard>
+          </div>
+
+          <section className="le-card le-chart" aria-label="U-shape curve">
+            <div className="le-card-head">
+              <h3>U-Shape Curve: Penalty &amp; Longevity Multiplier</h3>
+              <div className="le-chart-legend">
+                <span>
+                  <i style={{ background: "#2dd4a7" }} />
+                  Peak Density Zone
+                </span>
+                <span>
+                  <i style={{ background: "#7c7cf5" }} />
+                  Longevity Ascent
+                </span>
+              </div>
             </div>
-            <div className="legacy-player-inputs">
-              {ACCOLADE_FIELDS.map((field) => (
-                <SliderNumberControl
-                  digits={field.countDigits ?? 0}
-                  key={field.key}
-                  label={field.label}
-                  max={field.maxCount}
-                  min={0}
-                  onChange={(value) => updatePlayer(field.key, value)}
-                  step={field.countStep ?? 1}
-                  value={player[field.key]}
-                />
+            <svg
+              aria-label="U-shape modifier curve"
+              className="le-svg"
+              onMouseLeave={() => setHover(null)}
+              onMouseMove={(event) => {
+                const rect = event.currentTarget.getBoundingClientRect();
+                const x = ((event.clientX - rect.left) / rect.width) * chart.width;
+                setHover(clamp(Math.round(((x - chart.left) / plotW) * 34) + 1, 1, 35));
+              }}
+              viewBox={`0 0 ${chart.width} ${chart.height}`}
+            >
+              <defs>
+                <linearGradient id="le-area" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0%" stopColor="#2dd4a7" stopOpacity="0.35" />
+                  <stop offset="100%" stopColor="#2dd4a7" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+              {yTicks.map((tick) => (
+                <g key={tick}>
+                  <line className="le-grid-line" x1={chart.left} x2={chart.width - chart.right} y1={yAt(tick)} y2={yAt(tick)} />
+                  <text className="le-axis" textAnchor="end" x={chart.left - 8} y={yAt(tick) + 4}>
+                    {formatNumber(tick, 2)}
+                  </text>
+                </g>
               ))}
-            </div>
+              {[1, 5, 10, 15, 20, 25, 30, 35].map((season) => (
+                <text className="le-axis" key={season} textAnchor="middle" x={xAt(season)} y={chart.height - 16}>
+                  {season}
+                </text>
+              ))}
+              <text className="le-axis" textAnchor="middle" x={chart.left + plotW / 2} y={chart.height - 2}>
+                Seasons Played (1 to 35)
+              </text>
+              <path d={areaPath} fill="url(#le-area)" />
+              <path d={linePath} fill="none" stroke="#2dd4a7" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" />
+              <line
+                stroke="rgba(255,255,255,0.25)"
+                strokeDasharray="4 5"
+                x1={xAt(markerPoint.season)}
+                x2={xAt(markerPoint.season)}
+                y1={chart.top}
+                y2={chart.top + plotH}
+              />
+              <circle cx={xAt(markerPoint.season)} cy={yAt(markerPoint.modifier)} fill="#2dd4a7" r="6" stroke="#0b1018" strokeWidth="3" />
+              {hoverPoint ? <circle cx={tipX} cy={tipY} fill="#fff" r="4" /> : null}
+              <g transform={`translate(${tipLeft ? tipX - 12 : tipX + 12}, ${clamp(tipY - 30, chart.top, chart.top + plotH - 28)})`}>
+                <rect
+                  fill="#121a27"
+                  height="26"
+                  rx="6"
+                  stroke="rgba(255,255,255,0.12)"
+                  width={tipLabel.length * 6.4 + 16}
+                  x={tipLeft ? -(tipLabel.length * 6.4 + 16) : 0}
+                />
+                <text className="le-tip" x={tipLeft ? -(tipLabel.length * 6.4 + 8) : 8} y="17">
+                  {tipLabel}
+                </text>
+              </g>
+            </svg>
+            <p className="le-legend">
+              Curve low {formatNumber(curve.low.modifier, 4)}x at {curve.low.season} seasons
+            </p>
           </section>
 
-          <section className="legacy-output-stack">
-            <div className="legacy-metrics" aria-live="polite">
-              <MetricCard label="Base Points" value={formatNumber(score.basePoints, 2)} />
-              <MetricCard label="U-Shape Modifier" value={formatNumber(score.uShapeModifier, 4)} />
-              <MetricCard label="Density Bonus" value={formatNumber(score.densityBonus, 2)} variant="warm" />
-              <MetricCard label="Total Legacy Score" value={formatNumber(score.totalLegacyScore, 2)} variant="accent" />
+          <section className="le-card" aria-label="Accolade point breakdown">
+            <div className="le-card-head">
+              <h3>{playerName} - Accolade Point Breakdown</h3>
+              {score.breakdown.length > 8 ? (
+                <button className="le-link" onClick={() => setShowAllBreakdown((value) => !value)} type="button">
+                  {showAllBreakdown ? "Show top 8" : `Show all ${score.breakdown.length}`}
+                </button>
+              ) : null}
             </div>
-
-            <section className="legacy-panel legacy-graph-panel" aria-label="U-shape curve">
-              <div className="legacy-panel-heading">
-                <h2>U-Shape Curve</h2>
-                <span className="legacy-graph-meta">Season marker: {formatNumber(score.seasons, 0)}</span>
-              </div>
-              <div className="legacy-canvas-frame">
-                <canvas ref={canvasRef} aria-label="U-shape modifier curve" />
-              </div>
-              <div className="legacy-mini-stats">
-                <span>
-                  Descent <strong>{formatNumber(score.descent, 4)}</strong>
-                </span>
-                <span>
-                  Ascent <strong>{formatNumber(score.ascent, 4)}</strong>
-                </span>
-                <span>
-                  Curve Low{" "}
-                  <strong>
-                    {formatNumber(curveLow.modifier, 4)} at {formatNumber(curveLow.season, 1)} yrs
-                  </strong>
-                </span>
-              </div>
-            </section>
-
-            <div className="legacy-lower-grid">
-              <section className="legacy-panel legacy-ranking-panel" aria-label="Ranking sandbox">
-                <div className="legacy-panel-heading">
-                  <h2>Ranking Sandbox</h2>
-                </div>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Rank</th>
-                      <th>Profile</th>
-                      <th>Seasons</th>
-                      <th>Base</th>
-                      <th>Total</th>
+            <table className="le-table">
+              <thead>
+                <tr>
+                  <th>Accolade Type</th>
+                  <th>Count</th>
+                  <th>Weight</th>
+                  <th>Total Points</th>
+                </tr>
+              </thead>
+              <tbody>
+                {breakdownRows.length ? (
+                  breakdownRows.map((item) => (
+                    <tr key={item.key}>
+                      <td>
+                        <span className="le-dot" style={{ background: GROUP_COLORS[GROUP_BY_KEY.get(item.key) ?? "misc"] }} />
+                        {item.label}
+                      </td>
+                      <td>{formatNumber(item.count, item.countDigits)}</td>
+                      <td>{formatNumber(item.weight, item.weightDigits)}</td>
+                      <td className="le-strong">{formatNumber(item.basePoints, 2)} pts</td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {rankings.map((row, index) => (
-                      <tr key={row.name}>
-                        <td>
-                          <span className="legacy-rank-pill">{index + 1}</span>
-                        </td>
-                        <td>{row.name}</td>
-                        <td>{formatNumber(row.score.seasons, 0)}</td>
-                        <td>{formatNumber(row.score.basePoints, 2)}</td>
-                        <td>{formatNumber(row.score.totalLegacyScore, 2)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </section>
-
-              <section className="legacy-panel legacy-code-panel" aria-label="Current weights object">
-                <div className="legacy-panel-heading">
-                  <h2>ACCOLADE_WEIGHTS</h2>
-                  <button type="button" onClick={copyWeights}>
-                    {copied ? "Copied" : "Copy"}
-                  </button>
-                </div>
-                <pre>{weightsCode}</pre>
-              </section>
-            </div>
-
-            <section className="legacy-panel legacy-ranking-panel" aria-label="Base point breakdown">
-              <div className="legacy-panel-heading">
-                <h2>Base Point Breakdown ({selectedHistoryPlayer?.name ?? TEST_PLAYER_NAME})</h2>
-                <span className="legacy-graph-meta">{formatNumber(score.basePoints, 2)} base pts</span>
-              </div>
-              <table>
-                <thead>
+                  ))
+                ) : (
                   <tr>
-                    <th>Accolade</th>
-                    <th>Count</th>
-                    <th>Weight</th>
-                    <th>Base Pts</th>
+                    <td colSpan={4}>No active accolades for current profile.</td>
                   </tr>
-                </thead>
-                <tbody>
-                  {score.breakdown.length ? (
-                    score.breakdown.map((item) => (
-                      <tr key={item.key}>
-                        <td>{item.label}</td>
-                        <td>{formatNumber(item.count, item.countDigits)}</td>
-                        <td>{formatNumber(item.weight, item.weightDigits)}</td>
-                        <td>{formatNumber(item.basePoints, 2)}</td>
-                      </tr>
-                    ))
-                  ) : (
-                    <tr>
-                      <td colSpan={4}>No active accolades for current profile.</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </section>
+                )}
+              </tbody>
+            </table>
+            <p className="le-table-foot">
+              Total Base Points: <strong>{formatNumber(score.basePoints, 2)}</strong> | Total Accumulated Awards:{" "}
+              <strong>{formatNumber(totalAwards, 0)}</strong>
+            </p>
           </section>
-        </div>
-      </section>
+
+          <details className="le-card le-code">
+            <summary>ACCOLADE_WEIGHTS object</summary>
+            <pre>{weightsCode}</pre>
+          </details>
+        </section>
+
+        {/* RIGHT: leaderboard */}
+        <aside className="le-panel le-right" aria-label="Ranking sandbox and leaderboard">
+          <h2 className="le-title">Ranking Sandbox &amp; Leaderboard</h2>
+          <div className="le-search-row">
+            <input
+              aria-label="Search leaderboard"
+              onChange={(event) => setLeaderboardSearch(event.target.value)}
+              placeholder="Search players..."
+              type="search"
+              value={leaderboardSearch}
+            />
+            <button className="le-btn" onClick={() => setLeaderboardSearch("")} type="button">
+               Recalculate
+            </button>
+          </div>
+
+          <div className="le-lb-head">
+            <span>Rank</span>
+            <span>Player</span>
+            <span>Base</span>
+            <span>Mod.</span>
+            <span>Total</span>
+          </div>
+          <ol className="le-lb">
+            {playersLoading ? <li className="le-muted">Loading players...</li> : null}
+            {visibleLeaderboard.rows.map((row) => {
+              const isActive = row.name === playerName;
+
+              return (
+                <li key={`${row.name}-${row.rank}`}>
+                  <button
+                    className={isActive ? "le-row is-active" : "le-row"}
+                    disabled={row.custom}
+                    onClick={() => selectHistoryPlayer(row.source)}
+                    type="button"
+                  >
+                    <span className={`le-rank${row.rank <= 3 ? " is-top" : ""}`}>#{row.rank}</span>
+                    <span className="le-row-name">
+                      <strong>{row.name}</strong>
+                      <small>{formatNumber(row.score.seasons, 0)} Yrs</small>
+                    </span>
+                    <span>{formatNumber(row.score.basePoints, 2)}</span>
+                    <span>{formatNumber(row.score.uShapeModifier, 2)}x</span>
+                    <span className="le-row-total">{formatNumber(row.score.totalLegacyScore, 2)}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+          <p className="le-lb-foot">
+            Showing {visibleLeaderboard.rows.length} of {visibleLeaderboard.total} players - Preset:{" "}
+            {ENGINE_PRESETS[activePreset].name}
+          </p>
+        </aside>
+      </div>
     </main>
   );
 }
