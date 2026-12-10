@@ -1,4 +1,5 @@
 import { API_BASE_URL } from "./apiConfig";
+import { syncAccoladeWeightsFromApi } from "./accoladeWeights";
 
 const CLIENT_CACHE_TTL_MS = 10 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 15 * 1000;
@@ -51,7 +52,9 @@ export async function loadApiJson<T>(path: string) {
     return (await activeRequest) as T;
   }
 
-  const request = fetch(`${API_BASE_URL}${path}`).then(async (response) => {
+  const request = fetch(`${API_BASE_URL}${path}`, {
+    cache: process.env.NODE_ENV === "production" ? "default" : "no-store",
+  }).then(async (response) => {
     if (!response.ok) {
       throw new Error(`API returned ${response.status}`);
     }
@@ -144,6 +147,7 @@ export function getCachedPlayers<T>() {
 }
 
 export function loadPlayers<T>() {
+  void syncAccoladeWeightsFromApi();
   return loadApiJson<T[]>(PLAYERS_PATH);
 }
 

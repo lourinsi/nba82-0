@@ -7,6 +7,7 @@ import {
   ACHIEVEMENT_TITLE_BY_ID,
   RESULT_BADGE_META_BY_ID as COURT_BADGE_META_BY_ID,
 } from "./achievementMeta";
+import { syncAccoladeWeightsFromApi, useAccoladeWeightsVersion } from "./accoladeWeights";
 import { getCachedPlayers, loadApiJson, loadPlayers as loadCachedPlayers } from "./apiClient";
 import { teamThemeStyle } from "./all-time/teamStyles";
 import {
@@ -39,9 +40,16 @@ export type Position = "PG" | "SG" | "SF" | "PF" | "C";
 
 export type Accolades = {
   mvp_count: number;
+  estimated_mvp_count?: number;
+  mvp_shares?: number;
+  estimated_mvp_shares?: number;
+  aba_mvp_shares?: number;
   finals_mvp_count: number;
   estimated_finals_mvp_count?: number;
   dpoy_count: number;
+  estimated_dpoy_count?: number;
+  dpoy_shares?: number;
+  estimated_dpoy_shares?: number;
   roy_won: boolean;
   championship_rings: number;
   most_improved?: number;
@@ -819,6 +827,7 @@ export default function GameCourt({ config }: { config: GameCourtConfig }) {
   const [rosterSortDirection, setRosterSortDirection] =
     useState<RosterSortDirection>(defaultRosterSortDirection);
   const [statsEngineConfig, setStatsEngineConfig] = useState<StatsEngineConfig>(DEFAULT_STATS_ENGINE_CONFIG);
+  const accoladeWeightsVersion = useAccoladeWeightsVersion();
   const [rosterSearch, setRosterSearch] = useState("");
   const [lineup, setLineup] = useState<Lineup>({});
   const [selectedSlot, setSelectedSlot] = useState<Position | null>(null);
@@ -898,6 +907,7 @@ export default function GameCourt({ config }: { config: GameCourtConfig }) {
     }
 
     loadPlayers();
+    void syncAccoladeWeightsFromApi();
 
     return () => {
       active = false;
@@ -1193,6 +1203,7 @@ export default function GameCourt({ config }: { config: GameCourtConfig }) {
 
       return (hasActiveDraftSelection ? players : [])
         .filter((player) => {
+          void accoladeWeightsVersion;
           const canonicalSelectedEra = getCanonicalEra(activeEra);
 
           if (!teamEraExists(selectedTeam, canonicalSelectedEra)) {
@@ -1250,6 +1261,7 @@ export default function GameCourt({ config }: { config: GameCourtConfig }) {
       selectedPlayerIds,
       selectedTeam,
       statsEngineConfig,
+      accoladeWeightsVersion,
       useRosterScoreTiebreaker,
     ],
   );
@@ -1295,15 +1307,20 @@ export default function GameCourt({ config }: { config: GameCourtConfig }) {
     [lineupEntries],
   );
   const originalLineupAchievementTotals = useMemo(
-    () => buildAchievementTotals(lineupSlots, statsEngineConfig, false),
-    [buildAchievementTotals, lineupSlots, statsEngineConfig],
+    () => {
+      void accoladeWeightsVersion;
+      return buildAchievementTotals(lineupSlots, statsEngineConfig, false);
+    },
+    [accoladeWeightsVersion, buildAchievementTotals, lineupSlots, statsEngineConfig],
   );
   const adjustedLineupAchievementTotals = useMemo(
-    () =>
-      supportsAdjustedStats
+    () => {
+      void accoladeWeightsVersion;
+      return supportsAdjustedStats
         ? buildAchievementTotals(lineupSlots, statsEngineConfig, true)
-        : originalLineupAchievementTotals,
-    [buildAchievementTotals, lineupSlots, originalLineupAchievementTotals, statsEngineConfig, supportsAdjustedStats],
+        : originalLineupAchievementTotals;
+    },
+    [accoladeWeightsVersion, buildAchievementTotals, lineupSlots, originalLineupAchievementTotals, statsEngineConfig, supportsAdjustedStats],
   );
   const lineupAchievementTotals =
     supportsAdjustedStats && showAdjustedStats ? adjustedLineupAchievementTotals : originalLineupAchievementTotals;

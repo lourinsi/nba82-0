@@ -2,52 +2,17 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { getCachedPlayers, loadApiJson, loadPlayers } from "../apiClient";
+import {
+  ACCOLADE_WEIGHTS as BASE_ACCOLADE_WEIGHTS,
+  applyBaseAccoladeWeights,
+} from "../accoladeWeights";
+import { getCachedPlayers, loadPlayers, requestApiJson } from "../apiClient";
 
-const ACCOLADE_WEIGHTS = {
-  finals_mvp_count: 7.5,
-  estimated_finals_mvp_count: 7.5,
-  mvp_count: 5,
-  aba_mvp_count: 7,
-  aba_playoffs_mvp_count: 5,
-  all_nba_1st: 7,
-  all_nba_2nd: 5.5,
-  all_nba_3rd: 4,
-  aba_all_league_1st: 6,
-  aba_all_league_2nd: 4,
-  dpoy_count: 2.5,
-  all_def_1st: 2,
-  all_def_2nd: 1.5,
-  aba_all_def_1st: 1.75,
-  aba_all_def_2nd: 1.25,
-  scoring_titles: 3,
-  assist_titles: 3,
-  rebound_titles: 2,
-  aba_scoring_titles: 2.5,
-  aba_assist_titles: 2.5,
-  aba_rebound_titles: 1.75,
-  three_point_titles: 2.5,
-  steal_titles: 1.5,
-  block_titles: 1.5,
-  // no more olympics point value
-  all_star_mvp_count: 1.1,
-  aba_all_star_mvp_count: 1,
-  three_point_contest_wins: 1,
-  all_star_selections: 1,
-  aba_all_star_selections: 0.8,
-  championship_rings: 1,
-  aba_championship_rings: 2,
-  "6moy": 1,
-  most_improved: 1,
-  roy_won: 1.1,
-  aba_rookie_of_year_count: 1,
-  all_rookie_1st: 1,
-  all_rookie_2nd: 0.75,
-  seasons_played: 0.25,
-  games_started: 0.01,
-};
+function createInitialWeights(): AccoladeValues {
+  return { ...BASE_ACCOLADE_WEIGHTS };
+}
 
-type AccoladeKey = keyof typeof ACCOLADE_WEIGHTS;
+type AccoladeKey = keyof typeof BASE_ACCOLADE_WEIGHTS;
 type AccoladeValues = Record<AccoladeKey, number>;
 type EngineParams = {
   descentExponent: number;
@@ -62,6 +27,8 @@ type AccoladeField = {
   maxCount: number;
   weightMax: number;
   weightStep?: number;
+  countStep?: number;
+  countDigits?: number;
 };
 type EngineField = {
   key: keyof EngineParams;
@@ -71,8 +38,18 @@ type EngineField = {
   step: number;
   digits: number;
 };
+type LegacyBreakdownItem = {
+  key: AccoladeKey;
+  label: string;
+  count: number;
+  countDigits: number;
+  weight: number;
+  weightDigits: number;
+  basePoints: number;
+};
 type LegacyScore = {
   basePoints: number;
+  breakdown: LegacyBreakdownItem[];
   seasons: number;
   descent: number;
   ascent: number;
@@ -114,7 +91,35 @@ function sortHistoryPlayers(players: HistoryPlayer[]) {
 
 const ACCOLADE_FIELDS: AccoladeField[] = [
   { key: "mvp_count", label: "MVP", countDefault: 1, maxCount: 8, weightMax: 16 },
+  { key: "estimated_mvp_count", label: "Retro MVP", countDefault: 0, maxCount: 8, weightMax: 16 },
+  {
+    key: "mvp_shares",
+    label: "MVP Shares",
+    countDefault: 0,
+    maxCount: 15,
+    weightMax: 16,
+    countStep: 0.001,
+    countDigits: 3,
+  },
+  {
+    key: "estimated_mvp_shares",
+    label: "Retro MVP Shares",
+    countDefault: 0,
+    maxCount: 10,
+    weightMax: 16,
+    countStep: 0.001,
+    countDigits: 3,
+  },
   { key: "aba_mvp_count", label: "ABA MVP", countDefault: 0, maxCount: 5, weightMax: 16 },
+  {
+    key: "aba_mvp_shares",
+    label: "ABA MVP Shares",
+    countDefault: 0,
+    maxCount: 8,
+    weightMax: 16,
+    countStep: 0.001,
+    countDigits: 3,
+  },
   { key: "finals_mvp_count", label: "Finals MVP", countDefault: 1, maxCount: 8, weightMax: 16 },
   { key: "aba_playoffs_mvp_count", label: "ABA Playoff MVP", countDefault: 0, maxCount: 5, weightMax: 12 },
   { key: "estimated_finals_mvp_count", label: "Retro FMVP", countDefault: 0, maxCount: 8, weightMax: 12 },
@@ -126,6 +131,25 @@ const ACCOLADE_FIELDS: AccoladeField[] = [
   { key: "championship_rings", label: "Rings", countDefault: 1, maxCount: 12, weightMax: 8 },
   { key: "aba_championship_rings", label: "ABA Champ", countDefault: 0, maxCount: 6, weightMax: 8 },
   { key: "dpoy_count", label: "DPOY", countDefault: 0, maxCount: 6, weightMax: 8 },
+  { key: "estimated_dpoy_count", label: "Retro DPOY", countDefault: 0, maxCount: 15, weightMax: 8 },
+  {
+    key: "dpoy_shares",
+    label: "DPOY Shares",
+    countDefault: 0,
+    maxCount: 10,
+    weightMax: 8,
+    countStep: 0.001,
+    countDigits: 3,
+  },
+  {
+    key: "estimated_dpoy_shares",
+    label: "Retro DPOY Shares",
+    countDefault: 0,
+    maxCount: 15,
+    weightMax: 8,
+    countStep: 0.001,
+    countDigits: 3,
+  },
   { key: "all_def_1st", label: "All-Defense 1st", countDefault: 1, maxCount: 12, weightMax: 8 },
   { key: "all_def_2nd", label: "All-Defense 2nd", countDefault: 1, maxCount: 12, weightMax: 7 },
   { key: "aba_all_def_1st", label: "ABA All-Defense 1st", countDefault: 0, maxCount: 8, weightMax: 6 },
@@ -230,7 +254,7 @@ function createDefaultPlayer(): AccoladeValues {
 }
 
 function createDefaultWeights(): AccoladeValues {
-  return { ...ACCOLADE_WEIGHTS };
+  return createInitialWeights();
 }
 
 function legacyEngineFallbackParams(): EngineParams {
@@ -265,12 +289,24 @@ function mergeEngineFactors(legacyEngineFactors: LegacyEngineConfigPayload["lega
   return nextFactors;
 }
 
+function normalizeFieldCount(field: AccoladeField, rawValue: number) {
+  const clamped = clamp(rawValue, 0, field.maxCount);
+  const step = field.countStep ?? 1;
+
+  if (step < 1) {
+    const digits = field.countDigits ?? 3;
+    return Number(clamped.toFixed(digits));
+  }
+
+  return Math.round(clamped);
+}
+
 function playerAccoladesToInput(historyPlayer: HistoryPlayer): AccoladeValues {
   return Object.fromEntries(
     ACCOLADE_FIELDS.map((field) => {
       const rawValue = numberValue(historyPlayer.accolades?.[field.key]);
 
-      return [field.key, Math.round(clamp(rawValue, 0, field.maxCount))];
+      return [field.key, normalizeFieldCount(field, rawValue)];
     }),
   ) as AccoladeValues;
 }
@@ -292,10 +328,31 @@ function calculateLegacyScore(
   weights: AccoladeValues,
   params: EngineParams,
 ): LegacyScore {
-  const basePoints = ACCOLADE_FIELDS.reduce(
-    (sum, field) => sum + numberValue(accolades[field.key]) * numberValue(weights[field.key]),
-    0,
-  );
+  let basePoints = 0;
+  const breakdown: LegacyBreakdownItem[] = [];
+
+  for (const field of ACCOLADE_FIELDS) {
+    const count = numberValue(accolades[field.key]);
+    const weight = numberValue(weights[field.key]);
+    const fieldPoints = count * weight;
+
+    basePoints += fieldPoints;
+
+    if (count > 0 || fieldPoints !== 0) {
+      breakdown.push({
+        key: field.key,
+        label: field.label,
+        count,
+        countDigits: field.countDigits ?? 0,
+        weight,
+        weightDigits: field.key === "games_started" ? 3 : 2,
+        basePoints: fieldPoints,
+      });
+    }
+  }
+
+  breakdown.sort((a, b) => b.basePoints - a.basePoints || b.count - a.count || a.label.localeCompare(b.label));
+
   const seasonsPlayed = numberValue(accolades.seasons_played);
   const seasons = Math.max(seasonsPlayed, 1);
   const descent = params.descentNumerator / Math.pow(seasons, params.descentExponent);
@@ -306,6 +363,7 @@ function calculateLegacyScore(
 
   return {
     basePoints,
+    breakdown,
     seasons,
     descent,
     ascent,
@@ -492,7 +550,8 @@ export default function LegacyEnginePage() {
 
     async function loadLegacyEngineConfig() {
       try {
-        const config = await loadApiJson<LegacyEngineConfigPayload>("/api/legacy-engine-config");
+        const config = await requestApiJson<LegacyEngineConfigPayload>("/api/legacy-engine-config");
+        applyBaseAccoladeWeights(config.accoladeWeights as Record<string, number> | undefined);
         const nextWeights = mergeAccoladeWeights(config.accoladeWeights);
         const nextEngineDefaults = mergeEngineFactors(config.legacyEngineFactors);
 
@@ -742,7 +801,11 @@ export default function LegacyEnginePage() {
   }
 
   function updatePlayer(key: AccoladeKey, value: number) {
-    setPlayer((currentPlayer) => ({ ...currentPlayer, [key]: Math.round(value) }));
+    const field = ACCOLADE_FIELDS.find((candidate) => candidate.key === key);
+    setPlayer((currentPlayer) => ({
+      ...currentPlayer,
+      [key]: field ? normalizeFieldCount(field, value) : Math.round(value),
+    }));
   }
 
   function updateEngine(key: keyof EngineParams, value: number) {
@@ -918,13 +981,13 @@ export default function LegacyEnginePage() {
             <div className="legacy-player-inputs">
               {ACCOLADE_FIELDS.map((field) => (
                 <SliderNumberControl
-                  digits={0}
+                  digits={field.countDigits ?? 0}
                   key={field.key}
                   label={field.label}
                   max={field.maxCount}
                   min={0}
                   onChange={(value) => updatePlayer(field.key, value)}
-                  step={1}
+                  step={field.countStep ?? 1}
                   value={player[field.key]}
                 />
               ))}
@@ -1004,6 +1067,39 @@ export default function LegacyEnginePage() {
                 <pre>{weightsCode}</pre>
               </section>
             </div>
+
+            <section className="legacy-panel legacy-ranking-panel" aria-label="Base point breakdown">
+              <div className="legacy-panel-heading">
+                <h2>Base Point Breakdown ({selectedHistoryPlayer?.name ?? TEST_PLAYER_NAME})</h2>
+                <span className="legacy-graph-meta">{formatNumber(score.basePoints, 2)} base pts</span>
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Accolade</th>
+                    <th>Count</th>
+                    <th>Weight</th>
+                    <th>Base Pts</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {score.breakdown.length ? (
+                    score.breakdown.map((item) => (
+                      <tr key={item.key}>
+                        <td>{item.label}</td>
+                        <td>{formatNumber(item.count, item.countDigits)}</td>
+                        <td>{formatNumber(item.weight, item.weightDigits)}</td>
+                        <td>{formatNumber(item.basePoints, 2)}</td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={4}>No active accolades for current profile.</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </section>
           </section>
         </div>
       </section>

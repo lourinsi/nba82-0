@@ -29,6 +29,13 @@ To learn more about Next.js, take a look at the following resources:
 
 You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
 
+## Accolade Weights (Single Source of Truth)
+
+All base accolade weights live in **`../nba_82-0_server/accoladeWeights.js`** (`BASE_ACCOLADE_WEIGHTS`).
+
+- `app/accoladeWeights.ts` contains no hardcoded weight numbers—it is a reactive client mirror hydrated from `GET /api/legacy-engine-config` on load (`useSyncExternalStore`).
+- `classicGameConfig.ts`, `per100GameConfig.ts`, `all-time/page.tsx`, and `legacy-engine/page.tsx` all use `ACCOLADE_WEIGHTS` directly.
+
 ## Deploy on Vercel
 
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.

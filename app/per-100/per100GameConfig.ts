@@ -1,5 +1,6 @@
 "use client";
 
+import { ACCOLADE_WEIGHTS } from "../accoladeWeights";
 import {
   eraSortValue,
   teamEraExists,
@@ -44,58 +45,22 @@ const ROSTER_SORT_OPTIONS = [
   { id: "awards", label: "Awards" },
 ] as const satisfies readonly RosterSortOption[];
 
-const ACCOLADE_WEIGHTS = {
-  finals_mvp_count: 7.5,
-  estimated_finals_mvp_count: 7.5,
-  mvp_count: 5,
-  aba_mvp_count: 7,
-  aba_playoffs_mvp_count: 5,
-  all_nba_1st: 7,
-  all_nba_2nd: 5.5,
-  all_nba_3rd: 4,
-  aba_all_league_1st: 6,
-  aba_all_league_2nd: 4,
-  dpoy_count: 2.5,
-  all_def_1st: 2,
-  all_def_2nd: 1.5,
-  aba_all_def_1st: 1.75,
-  aba_all_def_2nd: 1.25,
-  scoring_titles: 3,
-  assist_titles: 3,
-  rebound_titles: 2,
-  aba_scoring_titles: 2.5,
-  aba_assist_titles: 2.5,
-  aba_rebound_titles: 1.75,
-  three_point_titles: 2.5,
-  steal_titles: 1.5,
-  block_titles: 1.5,
-  // no more olympics point value
-  all_star_mvp_count: 1.1,
-  aba_all_star_mvp_count: 1,
-  three_point_contest_wins: 1,
-  all_star_selections: 1,
-  aba_all_star_selections: 0.8,
-  championship_rings: 1,
-  aba_championship_rings: 2,
-  "6moy": 1,
-  most_improved: 1,
-  roy_won: 1.1,
-  aba_rookie_of_year_count: 1,
-  all_rookie_1st: 1,
-  all_rookie_2nd: 0.75,
-  seasons_played: 0.25,
-  // games_started: 0.01,
-} satisfies Partial<Record<keyof Accolades, number>>;
-
 type WeightedAccoladeKey = keyof typeof ACCOLADE_WEIGHTS;
 
 const MERGED_ACCOLADE_KEYS = [
   "mvp_count",
+  "estimated_mvp_count",
+  "mvp_shares",
+  "estimated_mvp_shares",
   "finals_mvp_count",
   "estimated_finals_mvp_count",
   "aba_mvp_count",
+  "aba_mvp_shares",
   "aba_playoffs_mvp_count",
   "dpoy_count",
+  "estimated_dpoy_count",
+  "dpoy_shares",
+  "estimated_dpoy_shares",
   "championship_rings",
   "aba_championship_rings",
   "most_improved",
@@ -133,158 +98,119 @@ const MERGED_ACCOLADE_KEYS = [
   "6moy",
 ] as const satisfies readonly (keyof Accolades)[];
 
+function withLiveWeight(
+  achievement: Omit<AchievementDisplay, "weight">,
+  weightKey: WeightedAccoladeKey,
+): AchievementDisplay {
+  return {
+    ...achievement,
+    get weight() {
+      return ACCOLADE_WEIGHTS[weightKey];
+    },
+  };
+}
+
 const ACHIEVEMENT_DISPLAY_ORDER: AchievementDisplay[] = [
-  { id: "mvp", label: "MVP", count: (player) => player.accolades.mvp_count, weight: ACCOLADE_WEIGHTS.mvp_count },
-  {
-    id: "aba-mvp",
-    label: "ABA MVP",
-    count: (player) => player.accolades.aba_mvp_count ?? 0,
-    weight: ACCOLADE_WEIGHTS.aba_mvp_count,
-  },
-  {
-    id: "fmvp",
-    label: "FMVP",
-    count: (player) => player.accolades.finals_mvp_count,
-    weight: ACCOLADE_WEIGHTS.finals_mvp_count,
-  },
-  {
-    id: "aba-playoffs-mvp",
-    label: "ABA PMVP",
-    count: (player) => player.accolades.aba_playoffs_mvp_count ?? 0,
-    weight: ACCOLADE_WEIGHTS.aba_playoffs_mvp_count,
-  },
-  {
-    id: "retro-fmvp",
-    label: "RFMVP",
-    count: (player) => player.accolades.estimated_finals_mvp_count ?? 0,
-    weight: ACCOLADE_WEIGHTS.estimated_finals_mvp_count,
-  },
-  {
-    id: "all-nba",
-    label: "ALL NBA",
-    count: (player) => player.accolades.all_nba_1st + player.accolades.all_nba_2nd + player.accolades.all_nba_3rd,
-    sortValue: (player) => weightedAccoladeScore(player, ["all_nba_1st", "all_nba_2nd", "all_nba_3rd"]),
-    weight: ACCOLADE_WEIGHTS.all_nba_1st,
-  },
-  {
-    id: "aba-all-league",
-    label: "ALL ABA",
-    count: (player) => (player.accolades.aba_all_league_1st ?? 0) + (player.accolades.aba_all_league_2nd ?? 0),
-    sortValue: (player) => weightedAccoladeScore(player, ["aba_all_league_1st", "aba_all_league_2nd"]),
-    weight: ACCOLADE_WEIGHTS.aba_all_league_1st,
-  },
-  {
-    id: "rings",
-    label: "RING",
-    count: (player) => player.accolades.championship_rings,
-    weight: ACCOLADE_WEIGHTS.championship_rings,
-  },
-  {
-    id: "aba-champ",
-    label: "ABA CH",
-    count: (player) => player.accolades.aba_championship_rings ?? 0,
-    weight: ACCOLADE_WEIGHTS.aba_championship_rings,
-  },
-  { id: "dpoy", label: "DPOY", count: (player) => player.accolades.dpoy_count, weight: ACCOLADE_WEIGHTS.dpoy_count },
-  {
-    id: "all-defense",
-    label: "DEF",
-    count: (player) => player.accolades.all_def_1st + player.accolades.all_def_2nd,
-    sortValue: (player) => weightedAccoladeScore(player, ["all_def_1st", "all_def_2nd"]),
-    weight: ACCOLADE_WEIGHTS.all_def_1st,
-  },
-  {
-    id: "aba-all-defense",
-    label: "ABA DEF",
-    count: (player) => (player.accolades.aba_all_def_1st ?? 0) + (player.accolades.aba_all_def_2nd ?? 0),
-    sortValue: (player) => weightedAccoladeScore(player, ["aba_all_def_1st", "aba_all_def_2nd"]),
-    weight: ACCOLADE_WEIGHTS.aba_all_def_1st,
-  },
-  { id: "scoring", label: "SCO", count: (player) => player.accolades.scoring_titles, weight: ACCOLADE_WEIGHTS.scoring_titles },
-  {
-    id: "aba-scoring",
-    label: "ABA SCO",
-    count: (player) => player.accolades.aba_scoring_titles ?? 0,
-    weight: ACCOLADE_WEIGHTS.aba_scoring_titles,
-  },
-  { id: "assists", label: "AST", count: (player) => player.accolades.assist_titles, weight: ACCOLADE_WEIGHTS.assist_titles },
-  {
-    id: "aba-assists",
-    label: "ABA AST",
-    count: (player) => player.accolades.aba_assist_titles ?? 0,
-    weight: ACCOLADE_WEIGHTS.aba_assist_titles,
-  },
-  { id: "rebounds", label: "REB", count: (player) => player.accolades.rebound_titles, weight: ACCOLADE_WEIGHTS.rebound_titles },
-  {
-    id: "aba-rebounds",
-    label: "ABA REB",
-    count: (player) => player.accolades.aba_rebound_titles ?? 0,
-    weight: ACCOLADE_WEIGHTS.aba_rebound_titles,
-  },
-  {
-    id: "three-point-title",
-    label: "3PT",
-    count: (player) => player.accolades.three_point_titles ?? 0,
-    weight: ACCOLADE_WEIGHTS.three_point_titles,
-  },
-  { id: "steals", label: "STL", count: (player) => player.accolades.steal_titles, weight: ACCOLADE_WEIGHTS.steal_titles },
-  { id: "blocks", label: "BLK", count: (player) => player.accolades.block_titles, weight: ACCOLADE_WEIGHTS.block_titles },
-  {
-    id: "all-star-mvp",
-    label: "ASM",
-    count: (player) => player.accolades.all_star_mvp_count ?? 0,
-    weight: ACCOLADE_WEIGHTS.all_star_mvp_count,
-  },
-  {
-    id: "aba-all-star-mvp",
-    label: "ABA ASM",
-    count: (player) => player.accolades.aba_all_star_mvp_count ?? 0,
-    weight: ACCOLADE_WEIGHTS.aba_all_star_mvp_count,
-  },
-  {
-    id: "three-point-contest",
-    label: "3PC",
-    count: (player) => player.accolades.three_point_contest_wins ?? 0,
-    weight: ACCOLADE_WEIGHTS.three_point_contest_wins,
-  },
-  {
-    id: "all-star",
-    label: "AS",
-    count: (player) => player.accolades.all_star_selections,
-    weight: ACCOLADE_WEIGHTS.all_star_selections,
-  },
-  {
-    id: "aba-all-star",
-    label: "ABA AS",
-    count: (player) => player.accolades.aba_all_star_selections ?? 0,
-    weight: ACCOLADE_WEIGHTS.aba_all_star_selections,
-  },
-  { id: "sixth-man", label: "6MOY", count: (player) => player.accolades["6moy"] ?? 0, weight: ACCOLADE_WEIGHTS["6moy"] },
-  {
-    id: "most-improved",
-    label: "MIP",
-    count: (player) => player.accolades.most_improved ?? 0,
-    weight: ACCOLADE_WEIGHTS.most_improved,
-  },
-  { id: "roy", label: "ROY", count: (player) => (player.accolades.roy_won ? 1 : 0), weight: ACCOLADE_WEIGHTS.roy_won },
-  {
-    id: "aba-roy",
-    label: "ABA ROY",
-    count: (player) => player.accolades.aba_rookie_of_year_count ?? 0,
-    weight: ACCOLADE_WEIGHTS.aba_rookie_of_year_count,
-  },
-  {
-    id: "all-rookie-1st",
-    label: "R1",
-    count: (player) => player.accolades.all_rookie_1st ?? 0,
-    weight: ACCOLADE_WEIGHTS.all_rookie_1st,
-  },
-  {
-    id: "all-rookie-2nd",
-    label: "R2",
-    count: (player) => player.accolades.all_rookie_2nd ?? 0,
-    weight: ACCOLADE_WEIGHTS.all_rookie_2nd,
-  },
+  withLiveWeight({ id: "mvp", label: "MVP", count: (player) => player.accolades.mvp_count }, "mvp_count"),
+  withLiveWeight({ id: "aba-mvp", label: "ABA MVP", count: (player) => player.accolades.aba_mvp_count ?? 0 }, "aba_mvp_count"),
+  withLiveWeight({ id: "fmvp", label: "FMVP", count: (player) => player.accolades.finals_mvp_count }, "finals_mvp_count"),
+  withLiveWeight(
+    { id: "aba-playoffs-mvp", label: "ABA PMVP", count: (player) => player.accolades.aba_playoffs_mvp_count ?? 0 },
+    "aba_playoffs_mvp_count",
+  ),
+  withLiveWeight(
+    { id: "retro-fmvp", label: "RFMVP", count: (player) => player.accolades.estimated_finals_mvp_count ?? 0 },
+    "estimated_finals_mvp_count",
+  ),
+  withLiveWeight(
+    {
+      id: "all-nba",
+      label: "ALL NBA",
+      count: (player) => player.accolades.all_nba_1st + player.accolades.all_nba_2nd + player.accolades.all_nba_3rd,
+      sortValue: (player) => weightedAccoladeScore(player, ["all_nba_1st", "all_nba_2nd", "all_nba_3rd"]),
+    },
+    "all_nba_1st",
+  ),
+  withLiveWeight(
+    {
+      id: "aba-all-league",
+      label: "ALL ABA",
+      count: (player) => (player.accolades.aba_all_league_1st ?? 0) + (player.accolades.aba_all_league_2nd ?? 0),
+      sortValue: (player) => weightedAccoladeScore(player, ["aba_all_league_1st", "aba_all_league_2nd"]),
+    },
+    "aba_all_league_1st",
+  ),
+  withLiveWeight({ id: "rings", label: "RING", count: (player) => player.accolades.championship_rings }, "championship_rings"),
+  withLiveWeight(
+    { id: "aba-champ", label: "ABA CH", count: (player) => player.accolades.aba_championship_rings ?? 0 },
+    "aba_championship_rings",
+  ),
+  withLiveWeight({ id: "dpoy", label: "DPOY", count: (player) => player.accolades.dpoy_count }, "dpoy_count"),
+  withLiveWeight(
+    {
+      id: "all-defense",
+      label: "DEF",
+      count: (player) => player.accolades.all_def_1st + player.accolades.all_def_2nd,
+      sortValue: (player) => weightedAccoladeScore(player, ["all_def_1st", "all_def_2nd"]),
+    },
+    "all_def_1st",
+  ),
+  withLiveWeight(
+    {
+      id: "aba-all-defense",
+      label: "ABA DEF",
+      count: (player) => (player.accolades.aba_all_def_1st ?? 0) + (player.accolades.aba_all_def_2nd ?? 0),
+      sortValue: (player) => weightedAccoladeScore(player, ["aba_all_def_1st", "aba_all_def_2nd"]),
+    },
+    "aba_all_def_1st",
+  ),
+  withLiveWeight({ id: "scoring", label: "SCO", count: (player) => player.accolades.scoring_titles }, "scoring_titles"),
+  withLiveWeight(
+    { id: "aba-scoring", label: "ABA SCO", count: (player) => player.accolades.aba_scoring_titles ?? 0 },
+    "aba_scoring_titles",
+  ),
+  withLiveWeight({ id: "assists", label: "AST", count: (player) => player.accolades.assist_titles }, "assist_titles"),
+  withLiveWeight(
+    { id: "aba-assists", label: "ABA AST", count: (player) => player.accolades.aba_assist_titles ?? 0 },
+    "aba_assist_titles",
+  ),
+  withLiveWeight({ id: "rebounds", label: "REB", count: (player) => player.accolades.rebound_titles }, "rebound_titles"),
+  withLiveWeight(
+    { id: "aba-rebounds", label: "ABA REB", count: (player) => player.accolades.aba_rebound_titles ?? 0 },
+    "aba_rebound_titles",
+  ),
+  withLiveWeight(
+    { id: "three-point-title", label: "3PT", count: (player) => player.accolades.three_point_titles ?? 0 },
+    "three_point_titles",
+  ),
+  withLiveWeight({ id: "steals", label: "STL", count: (player) => player.accolades.steal_titles }, "steal_titles"),
+  withLiveWeight({ id: "blocks", label: "BLK", count: (player) => player.accolades.block_titles }, "block_titles"),
+  withLiveWeight(
+    { id: "all-star-mvp", label: "ASM", count: (player) => player.accolades.all_star_mvp_count ?? 0 },
+    "all_star_mvp_count",
+  ),
+  withLiveWeight(
+    { id: "aba-all-star-mvp", label: "ABA ASM", count: (player) => player.accolades.aba_all_star_mvp_count ?? 0 },
+    "aba_all_star_mvp_count",
+  ),
+  withLiveWeight(
+    { id: "three-point-contest", label: "3PC", count: (player) => player.accolades.three_point_contest_wins ?? 0 },
+    "three_point_contest_wins",
+  ),
+  withLiveWeight({ id: "all-star", label: "AS", count: (player) => player.accolades.all_star_selections }, "all_star_selections"),
+  withLiveWeight(
+    { id: "aba-all-star", label: "ABA AS", count: (player) => player.accolades.aba_all_star_selections ?? 0 },
+    "aba_all_star_selections",
+  ),
+  withLiveWeight({ id: "sixth-man", label: "6MOY", count: (player) => player.accolades["6moy"] ?? 0 }, "6moy"),
+  withLiveWeight({ id: "most-improved", label: "MIP", count: (player) => player.accolades.most_improved ?? 0 }, "most_improved"),
+  withLiveWeight({ id: "roy", label: "ROY", count: (player) => (player.accolades.roy_won ? 1 : 0) }, "roy_won"),
+  withLiveWeight(
+    { id: "aba-roy", label: "ABA ROY", count: (player) => player.accolades.aba_rookie_of_year_count ?? 0 },
+    "aba_rookie_of_year_count",
+  ),
+  withLiveWeight({ id: "all-rookie-1st", label: "R1", count: (player) => player.accolades.all_rookie_1st ?? 0 }, "all_rookie_1st"),
+  withLiveWeight({ id: "all-rookie-2nd", label: "R2", count: (player) => player.accolades.all_rookie_2nd ?? 0 }, "all_rookie_2nd"),
 ];
 const TOTAL_ACHIEVEMENT_DISPLAY_ORDER = ACHIEVEMENT_DISPLAY_ORDER;
 
