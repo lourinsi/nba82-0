@@ -38,6 +38,14 @@ const PLAYABLE_GAMES = [
     enabled: true,
   },
   {
+    title: "BEST SEASON",
+    status: "Playable",
+    href: "/best-season",
+    description: "Per-100 team-era draft using only each player's single best season.",
+    action: "Play Mode",
+    enabled: true,
+  },
+  {
     title: "MYSTERY DRAFT",
     status: "Playable",
     href: "/mystery-draft",

@@ -51,6 +51,7 @@ type ResultPlayer = {
   player: {
     id: string;
     name: string;
+    displayName?: string;
   };
   selection?: DraftSelection;
   scoreContribution?: number;
@@ -448,7 +449,7 @@ function ResultPlayerRow({
   fallbackEraLabel: string;
   fallbackTeam: string;
   fitLabel?: string;
-  player: { id: string; name: string };
+  player: { id: string; name: string; displayName?: string };
   position: Position;
   positionBonus?: PositionBonus;
   prioritizeResultBadgeAchievements: (achievements: ResultAchievement[]) => ResultAchievement[];
@@ -533,7 +534,7 @@ function ResultPlayerRow({
           <span>{position}</span>
         </span>
         <span className="min-w-0">
-          <span className="block truncate text-lg font-black text-white">{player.name}</span>
+          <span className="block truncate text-lg font-black text-white">{player.displayName ?? player.name}</span>
           <span className="result-player-meta mt-1 block truncate text-sm font-semibold">
             {displaySelection.team} - {displaySelection.eraLabel}
           </span>

@@ -214,11 +214,25 @@ const ACHIEVEMENT_DISPLAY_ORDER: AchievementDisplay[] = [
 ];
 const TOTAL_ACHIEVEMENT_DISPLAY_ORDER = ACHIEVEMENT_DISPLAY_ORDER;
 
-type RawPraLine = {
+export type RawPraLine = {
   apg: number;
   ppg: number;
   rpg: number;
 };
+
+export type Per100MetricScore = Pick<
+  WeightedPer100SeasonScore,
+  | "estimated"
+  | "mpg"
+  | "per100AST"
+  | "per100PTS"
+  | "per100REB"
+  | "tsPct"
+  | "tsPlus"
+  | "warnings"
+  | "weightedDWS48"
+  | "weightedOWS48"
+>;
 
 const GAMES_KEYS = ["games_played", "gamesPlayed", "g", "G", "gp", "GP"];
 const MPG_KEYS = ["mpg", "MPG", "mp_per_g", "minutes_per_game", "minutesPerGame"];
@@ -346,11 +360,11 @@ function achievementScoreValue(achievement: Achievement) {
     : numericAccoladeValue(achievement.value) * (CLASSIC_BADGE_SCORE_WEIGHTS_BY_ID[achievement.id] ?? 0);
 }
 
-function sortAchievementsByScoreValue(achievements: Achievement[]) {
+export function sortPer100AchievementsByScoreValue(achievements: Achievement[]) {
   return [...achievements].sort((first, second) => achievementScoreValue(second) - achievementScoreValue(first));
 }
 
-function classicBlocksForSelection(player: Player | undefined, selection: TeamEra | undefined) {
+export function classicBlocksForSelection(player: Player | undefined, selection: TeamEra | undefined) {
   if (!player || !selection) {
     return [];
   }
@@ -495,7 +509,7 @@ function playerWithSelectionAccolades(player: Player, selection: TeamEra | undef
   return { ...player, accolades: accoladesForSelection(player, selection) };
 }
 
-function accoladeScore(accolades: Accolades | ScoringAccolades | undefined) {
+export function per100AccoladeScore(accolades: Accolades | ScoringAccolades | undefined) {
   if (!accolades) {
     return 0;
   }
@@ -524,12 +538,8 @@ function fallbackMissingSeasonForSelection(
   return firstMissingPer100SeasonForSelection(player, selection, statsEngineConfig);
 }
 
-function rawPraForSelection(player: Player | undefined, selection: TeamEra | undefined) {
-  if (!player || !selection) {
-    return null;
-  }
-
-  const rows = careerSeasonsForPer100Selection(player, selection)
+export function rawPraForSeasons(seasons: CareerSeason[]): RawPraLine | null {
+  const rows = seasons
     .map((season) => {
       const source = season as Record<string, unknown>;
       const ppg = firstNumericValue(source, RAW_STAT_KEYS.ppg);
@@ -572,16 +582,19 @@ function rawPraForSelection(player: Player | undefined, selection: TeamEra | und
   };
 }
 
-function weightedSeasonAverage(
-  player: Player | undefined,
-  selection: TeamEra | undefined,
-  value: (source: Record<string, unknown>) => number | null,
-) {
+function rawPraForSelection(player: Player | undefined, selection: TeamEra | undefined) {
   if (!player || !selection) {
     return null;
   }
 
-  const rows = careerSeasonsForPer100Selection(player, selection)
+  return rawPraForSeasons(careerSeasonsForPer100Selection(player, selection));
+}
+
+export function weightedSeasonAverageFromSeasons(
+  seasons: CareerSeason[],
+  value: (source: Record<string, unknown>) => number | null,
+) {
+  const rows = seasons
     .map((season) => {
       const source = season as Record<string, unknown>;
       const numeric = value(source);
@@ -605,25 +618,21 @@ function weightedSeasonAverage(
   return rows.reduce((sum, row) => sum + row.value, 0) / rows.length;
 }
 
-function per100PraForSelection(player: Player | undefined, selection: TeamEra | undefined) {
-  if (!player || !selection) {
-    return null;
-  }
-
-  const ppg = weightedSeasonAverage(player, selection, (source) => firstNumericValue(source, PER100_STAT_KEYS.ppg));
-  const rpg = weightedSeasonAverage(player, selection, (source) => firstNumericValue(source, PER100_STAT_KEYS.rpg));
-  const apg = weightedSeasonAverage(player, selection, (source) => firstNumericValue(source, PER100_STAT_KEYS.apg));
+export function per100PraForSeasons(seasons: CareerSeason[]) {
+  const ppg = weightedSeasonAverageFromSeasons(seasons, (source) => firstNumericValue(source, PER100_STAT_KEYS.ppg));
+  const rpg = weightedSeasonAverageFromSeasons(seasons, (source) => firstNumericValue(source, PER100_STAT_KEYS.rpg));
+  const apg = weightedSeasonAverageFromSeasons(seasons, (source) => firstNumericValue(source, PER100_STAT_KEYS.apg));
 
   return ppg === null || rpg === null || apg === null ? null : { apg, ppg, rpg };
 }
 
-function fallbackPer100StatAchievements(player: Player, selection: TeamEra, showAdjustedStats: boolean) {
-  const rawPra = rawPraForSelection(player, selection);
-  const per100Pra = per100PraForSelection(player, selection);
+export function fallbackPer100StatAchievementsForSeasons(seasons: CareerSeason[], showAdjustedStats: boolean) {
+  const rawPra = rawPraForSeasons(seasons);
+  const per100Pra = per100PraForSeasons(seasons);
   const pra = showAdjustedStats && per100Pra ? per100Pra : rawPra ?? per100Pra;
-  const ws48 = weightedSeasonAverage(player, selection, (source) => firstNumericValue(source, WS_48_KEYS));
-  const tsPct = weightedSeasonAverage(player, selection, (source) => firstNumericValue(source, TS_PCT_KEYS));
-  const mpg = weightedSeasonAverage(player, selection, (source) => firstNumericValue(source, MPG_KEYS));
+  const ws48 = weightedSeasonAverageFromSeasons(seasons, (source) => firstNumericValue(source, WS_48_KEYS));
+  const tsPct = weightedSeasonAverageFromSeasons(seasons, (source) => firstNumericValue(source, TS_PCT_KEYS));
+  const mpg = weightedSeasonAverageFromSeasons(seasons, (source) => firstNumericValue(source, MPG_KEYS));
   const achievements: Achievement[] = [];
 
   if (pra) {
@@ -663,11 +672,15 @@ function fallbackPer100StatAchievements(player: Player, selection: TeamEra, show
   return achievements;
 }
 
-function weightedWs48Number(score: WeightedPer100StintScore) {
+function fallbackPer100StatAchievements(player: Player, selection: TeamEra, showAdjustedStats: boolean) {
+  return fallbackPer100StatAchievementsForSeasons(careerSeasonsForPer100Selection(player, selection), showAdjustedStats);
+}
+
+function weightedWs48Number(score: Per100MetricScore) {
   return (score.weightedOWS48 + score.weightedDWS48) / DEFAULT_PER100_SCORE_CONFIG.winShareScale;
 }
 
-function tsStarPercentNumber(score: WeightedPer100StintScore) {
+function tsStarPercentNumber(score: Per100MetricScore) {
   if (!Number.isFinite(score.tsPct) || score.tsPct <= 0) {
     return null;
   }
@@ -681,26 +694,18 @@ function tsStarPercentNumber(score: WeightedPer100StintScore) {
   return tsStar * 100;
 }
 
-function tsStarValue(score: WeightedPer100StintScore) {
+function tsStarValue(score: Per100MetricScore) {
   const value = tsStarPercentNumber(score);
 
   return value === null ? "N/A" : `${Math.round(value)}%`;
 }
 
-function buildPer100StatAchievements(
-  player: Player,
-  selection: TeamEra,
-  score: WeightedPer100StintScore | null,
-  statsEngineConfig: StatsEngineConfig,
+export function buildPer100MetricAchievements(
+  score: Per100MetricScore,
+  rawPra: RawPraLine | null,
   showAdjustedStats: boolean,
+  rawPraTitle = "Raw Pts + Rebs + Asts per game for this team-era stint",
 ) {
-  void statsEngineConfig;
-
-  if (!score) {
-    return fallbackPer100StatAchievements(player, selection, showAdjustedStats);
-  }
-
-  const rawPra = rawPraForSelection(player, selection);
   const praValue =
     showAdjustedStats || !rawPra
       ? compactPraValues(score.per100PTS, score.per100REB, score.per100AST)
@@ -709,7 +714,7 @@ function buildPer100StatAchievements(
     ? score.estimated
       ? "Pts + Rebs + Asts per 100 possessions, estimated from B-Ref team pace where needed"
       : "Pts + Rebs + Asts per 100 possessions"
-    : "Raw Pts + Rebs + Asts per game for this team-era stint";
+    : rawPraTitle;
 
   return [
     {
@@ -739,7 +744,7 @@ function buildPer100StatAchievements(
   ];
 }
 
-function buildPer100ResultStatAchievements(
+function buildPer100StatAchievements(
   player: Player,
   selection: TeamEra,
   score: WeightedPer100StintScore | null,
@@ -749,10 +754,23 @@ function buildPer100ResultStatAchievements(
   void statsEngineConfig;
 
   if (!score) {
-    return buildMissingAchievements(fallbackMissingSeasonForSelection(player, selection, statsEngineConfig));
+    return fallbackPer100StatAchievements(player, selection, showAdjustedStats);
   }
 
-  const rawPra = rawPraForSelection(player, selection);
+  return buildPer100MetricAchievements(score, rawPraForSelection(player, selection), showAdjustedStats);
+}
+
+export function buildPer100ResultMetricAchievements(
+  score: Per100MetricScore | null,
+  rawPra: RawPraLine | null,
+  missingScore: WeightedPer100SeasonScore | null,
+  showAdjustedStats: boolean,
+  rawSourceTitle = "Raw per-game team-era stint average",
+) {
+  if (!score) {
+    return buildMissingAchievements(missingScore);
+  }
+
   const points = showAdjustedStats || !rawPra ? score.per100PTS : rawPra.ppg;
   const rebounds = showAdjustedStats || !rawPra ? score.per100REB : rawPra.rpg;
   const assists = showAdjustedStats || !rawPra ? score.per100AST : rawPra.apg;
@@ -760,7 +778,7 @@ function buildPer100ResultStatAchievements(
     ? score.estimated
       ? "Per 100 possessions, estimated from B-Ref team pace where needed"
       : "Per 100 possessions"
-    : "Raw per-game team-era stint average";
+    : rawSourceTitle;
 
   return [
     {
@@ -802,6 +820,25 @@ function buildPer100ResultStatAchievements(
   ];
 }
 
+function buildPer100ResultStatAchievements(
+  player: Player,
+  selection: TeamEra,
+  score: WeightedPer100StintScore | null,
+  statsEngineConfig: StatsEngineConfig,
+  showAdjustedStats: boolean,
+) {
+  if (!score) {
+    return buildMissingAchievements(fallbackMissingSeasonForSelection(player, selection, statsEngineConfig));
+  }
+
+  return buildPer100ResultMetricAchievements(
+    score,
+    rawPraForSelection(player, selection),
+    null,
+    showAdjustedStats,
+  );
+}
+
 function buildMissingAchievements(score: WeightedPer100SeasonScore | null) {
   return [
     {
@@ -813,9 +850,7 @@ function buildMissingAchievements(score: WeightedPer100SeasonScore | null) {
   ];
 }
 
-export function buildAccoladeAchievements(player: Player, selection?: TeamEra) {
-  const displayPlayer = playerWithSelectionAccolades(player, selection);
-
+export function buildAccoladeAchievementsForPlayer(displayPlayer: Player) {
   return ACHIEVEMENT_DISPLAY_ORDER.flatMap((achievement) => {
     const count = achievement.count(displayPlayer);
 
@@ -831,6 +866,10 @@ export function buildAccoladeAchievements(player: Player, selection?: TeamEra) {
         ]
       : [];
   });
+}
+
+export function buildAccoladeAchievements(player: Player, selection?: TeamEra) {
+  return buildAccoladeAchievementsForPlayer(playerWithSelectionAccolades(player, selection));
 }
 
 function buildPlayerAchievements(
@@ -873,7 +912,7 @@ function buildRosterFeedAchievements(
     ? buildPer100StatAchievements(player, selection, score, statsEngineConfig, showAdjustedStats)
     : fallbackPer100StatAchievements(player, selection, showAdjustedStats);
   const accoladeAchievements = buildAccoladeAchievements(player, selection);
-  const topAccoladeAchievements = sortAchievementsByScoreValue(accoladeAchievements).slice(0, 3);
+  const topAccoladeAchievements = sortPer100AchievementsByScoreValue(accoladeAchievements).slice(0, 3);
 
   if (rosterSortMode === "stats") {
     return statAchievements;
@@ -889,18 +928,11 @@ function buildRosterFeedAchievements(
   ];
 }
 
-function buildAchievementTotals(
-  slots: LineupSlot[],
-  statsEngineConfig: StatsEngineConfig,
+export function buildPer100LineupAchievementTotals(
+  scoreRows: Array<{ rawPra: RawPraLine | null; score: Per100MetricScore }>,
+  playersWithAccolades: Player[],
   showAdjustedStats: boolean,
 ) {
-  const scoreRows = slots
-    .map((slot) => ({
-      rawPra: rawPraForSelection(slot.player, slot.selection),
-      score: per100StintScoreForSelection(slot.player, slot.selection, statsEngineConfig),
-    }))
-    .filter((row): row is { rawPra: RawPraLine | null; score: WeightedPer100StintScore } => Boolean(row.score));
-
   const statTotals =
     scoreRows.length > 0
       ? [
@@ -967,8 +999,8 @@ function buildAchievementTotals(
         ];
 
   const accoladeTotals = TOTAL_ACHIEVEMENT_DISPLAY_ORDER.flatMap((achievement) => {
-    const total = slots.reduce(
-      (sum, slot) => sum + achievement.count(playerWithSelectionAccolades(slot.player, slot.selection)),
+    const total = playersWithAccolades.reduce(
+      (sum, displayPlayer) => sum + achievement.count(displayPlayer),
       0,
     );
 
@@ -987,6 +1019,22 @@ function buildAchievementTotals(
   return [...statTotals, ...accoladeTotals];
 }
 
+function buildAchievementTotals(
+  slots: LineupSlot[],
+  statsEngineConfig: StatsEngineConfig,
+  showAdjustedStats: boolean,
+) {
+  const scoreRows = slots
+    .map((slot) => ({
+      rawPra: rawPraForSelection(slot.player, slot.selection),
+      score: per100StintScoreForSelection(slot.player, slot.selection, statsEngineConfig),
+    }))
+    .filter((row): row is { rawPra: RawPraLine | null; score: WeightedPer100StintScore } => Boolean(row.score));
+  const playersWithAccolades = slots.map((slot) => playerWithSelectionAccolades(slot.player, slot.selection));
+
+  return buildPer100LineupAchievementTotals(scoreRows, playersWithAccolades, showAdjustedStats);
+}
+
 function playerPer100StatsScore(
   player: Player | undefined,
   selection: TeamEra | undefined,
@@ -1000,7 +1048,7 @@ export function playerPer100AwardsScore(player: Player | undefined, selection: T
     return 0;
   }
 
-  return accoladeScore(accoladesForSelection(player, selection));
+  return per100AccoladeScore(accoladesForSelection(player, selection));
 }
 
 function playerPer100MixedScore(
@@ -1011,7 +1059,7 @@ function playerPer100MixedScore(
   return playerPer100StatsScore(player, selection, statsEngineConfig) + playerPer100AwardsScore(player, selection);
 }
 
-function positionScoreMultiplier(player: Player | undefined, assignedPosition: Position) {
+export function per100PositionScoreMultiplier(player: Player | undefined, assignedPosition: Position) {
   return player && player.primary_position === assignedPosition ? POSITION_FIT_MULTIPLIER : 1;
 }
 
@@ -1025,7 +1073,7 @@ function lineupSlotScore(
   }
 
   return Number(
-    (playerPer100MixedScore(slot.player, slot.selection, statsEngineConfig) * positionScoreMultiplier(slot.player, assignedPosition)).toFixed(2),
+    (playerPer100MixedScore(slot.player, slot.selection, statsEngineConfig) * per100PositionScoreMultiplier(slot.player, assignedPosition)).toFixed(2),
   );
 }
 
@@ -1039,13 +1087,13 @@ function positionBonusForSlot(
   }
 
   const baseScore = playerPer100MixedScore(slot.player, slot.selection, statsEngineConfig);
-  const multiplier = positionScoreMultiplier(slot.player, assignedPosition);
+  const multiplier = per100PositionScoreMultiplier(slot.player, assignedPosition);
   const points = Number((baseScore * multiplier - baseScore).toFixed(2));
 
   return points > 0 ? { multiplier, points } : undefined;
 }
 
-function playerHasRecordedTeamEra(player: Player, team: string, canonicalEra: string) {
+export function per100PlayerHasRecordedTeamEra(player: Player, team: string, canonicalEra: string) {
   return Boolean(
     player.career_seasons?.some(
       (season) => season.team === team && getCanonicalEra(String(season.era || "")) === canonicalEra,
@@ -1053,7 +1101,7 @@ function playerHasRecordedTeamEra(player: Player, team: string, canonicalEra: st
   );
 }
 
-function eraOptionsForTeam(players: Player[], team: string) {
+export function per100EraOptionsForTeam(players: Player[], team: string) {
   const playerEras = players.flatMap((player) =>
     (player.career_seasons ?? [])
       .filter((season) => season.team === team)
@@ -1067,6 +1115,8 @@ function eraOptionsForTeam(players: Player[], team: string) {
 
   return DEFAULT_ERAS.filter((era) => teamEraExists(team, era)).sort((a, b) => eraSortValue(a) - eraSortValue(b));
 }
+
+export const PER100_ROSTER_SORT_OPTIONS = ROSTER_SORT_OPTIONS;
 
 export const per100CourtConfig = {
   mode: "per-100",
@@ -1096,9 +1146,9 @@ export const per100CourtConfig = {
     stats: playerPer100StatsScore,
     awards: playerPer100AwardsScore,
   },
-  eraOptionsForTeam,
+  eraOptionsForTeam: per100EraOptionsForTeam,
   lineupSlotScore,
   playerScore: playerPer100MixedScore,
-  playerHasRecordedTeamEra,
+  playerHasRecordedTeamEra: per100PlayerHasRecordedTeamEra,
   positionBonusForSlot,
 } satisfies GameCourtConfig;

@@ -99,6 +99,7 @@ export type ClassicStatLine = Partial<Record<ClassicStatKey, number | null>>;
 export type CareerSeason = Partial<TeamEra> & {
   season?: string | number | null;
   games_played?: number | string | null;
+  games_started?: number | string | null;
   minutes?: number | string | null;
   mpg?: number | string | null;
   ppg?: number | string | null;
@@ -205,6 +206,7 @@ type ResultPlayer = {
   player: {
     id: string;
     name: string;
+    displayName?: string;
   };
   selection: DraftSelection;
   scoreContribution: number;
@@ -231,7 +233,7 @@ type GameResultPayload = {
   showAdjustedStats?: boolean;
 };
 
-export type GameMode = "classic" | "all-time" | "per-100";
+export type GameMode = "classic" | "all-time" | "per-100" | "best-season";
 export type RosterSortMode = string;
 type RosterSortDirection = "desc" | "asc";
 export type RosterSortScores = Record<
@@ -280,6 +282,17 @@ export type GameCourtConfig = {
   defaultRosterSortMode?: RosterSortMode;
   defaultRosterSortDirection?: RosterSortDirection;
   courtAchievementLimit: number;
+  formatPlayerName?: (
+    player: Player,
+    selection: DraftSelection,
+    statsEngineConfig: StatsEngineConfig,
+  ) => string;
+  resolveDraftSelection?: (
+    player: Player,
+    selection: DraftSelection,
+    statsEngineConfig: StatsEngineConfig,
+  ) => DraftSelection;
+  rosterSummaryText?: (team: string, eraLabel: string) => string;
   buildAchievementTotals: (
     slots: LineupSlot[],
     statsEngineConfig: StatsEngineConfig,
@@ -791,6 +804,9 @@ export default function GameCourt({ config }: { config: GameCourtConfig }) {
     defaultRosterSortMode,
     defaultRosterSortDirection = "desc",
     courtAchievementLimit,
+    formatPlayerName,
+    resolveDraftSelection,
+    rosterSummaryText,
     buildAchievementTotals,
     buildPlayerAchievements,
     buildResultAchievements,
@@ -811,7 +827,7 @@ export default function GameCourt({ config }: { config: GameCourtConfig }) {
   const resultNavigationTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const calculatingResultsRef = useRef(false);
   const openingAutoSpinStartedAtRef = useRef<number | null>(null);
-  const gameHeaderActionRef = useRef<(action: GameHeaderAction, value?: string) => void>(() => {});
+  const gameHeaderActionRef = useRef<(action: GameHeaderAction, value?: string) => void>(() => { });
   const [players, setPlayers] = useState<Player[]>(() => getCachedPlayers<Player>() ?? []);
   const [isAdmin, setIsAdmin] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
@@ -1081,8 +1097,8 @@ export default function GameCourt({ config }: { config: GameCourtConfig }) {
     ? isAdmin
       ? selectedEra
       : eraOptions.includes(selectedEra)
-      ? selectedEra
-      : eraOptions[eraOptions.length - 1] ?? selectedEra
+        ? selectedEra
+        : eraOptions[eraOptions.length - 1] ?? selectedEra
     : PUBLIC_ERA_PLACEHOLDER;
   const hasActiveDraftSelection = hasSelectedTeam && activeEra !== PUBLIC_ERA_PLACEHOLDER;
   const publicGameComplete = publicRoundsSpent >= PUBLIC_ROUND_COUNT && !awaitingPublicPick;
@@ -1138,11 +1154,11 @@ export default function GameCourt({ config }: { config: GameCourtConfig }) {
     setGameHeaderState({
       adminSelection: isAdmin
         ? {
-            era: activeEra,
-            eraOptions: ADMIN_ERA_OPTIONS,
-            team: selectedTeam,
-            teamOptions,
-          }
+          era: activeEra,
+          eraOptions: ADMIN_ERA_OPTIONS,
+          team: selectedTeam,
+          teamOptions,
+        }
         : undefined,
       eyebrow: gameHeaderEyebrow,
       resetDisabled: !authChecked || isSpinning || calculatingResults,
@@ -1219,7 +1235,9 @@ export default function GameCourt({ config }: { config: GameCourtConfig }) {
             return true;
           }
 
-          return normalizeName(`${player.name} ${playerInitials(player.name)} ${player.positions.join(" ")}`).includes(
+          const displayName = formatPlayerName ? formatPlayerName(player, selection, statsEngineConfig) : player.name;
+
+          return normalizeName(`${displayName} ${player.name} ${playerInitials(player.name)} ${player.positions.join(" ")}`).includes(
             normalizedRosterSearch,
           );
         })
@@ -1247,6 +1265,7 @@ export default function GameCourt({ config }: { config: GameCourtConfig }) {
     },
     [
       activeEra,
+      formatPlayerName,
       hasActiveDraftSelection,
       isMobileViewport,
       normalizedRosterSearch,
@@ -1379,8 +1398,9 @@ export default function GameCourt({ config }: { config: GameCourtConfig }) {
               player: {
                 id: player.id,
                 name: player.name,
+                displayName: formatPlayerName ? formatPlayerName(player, selection, statsEngineConfig) : undefined,
               },
-              selection,
+              selection: resolveDraftSelection ? resolveDraftSelection(player, selection, statsEngineConfig) : selection,
               scoreContribution: lineupSlotScore(lineup[position], position, statsEngineConfig),
               achievements:
                 supportsAdjustedStats && showAdjustedStats ? adjustedAchievements : originalAchievements,
@@ -1409,6 +1429,7 @@ export default function GameCourt({ config }: { config: GameCourtConfig }) {
     adjustedLineupAchievementTotals,
     buildPlayerAchievements,
     buildResultAchievements,
+    formatPlayerName,
     lineup,
     lineupAchievementTotals,
     lineupComplete,
@@ -1418,6 +1439,7 @@ export default function GameCourt({ config }: { config: GameCourtConfig }) {
     mode,
     originalLineupAchievementTotals,
     positionBonusForSlot,
+    resolveDraftSelection,
     resultModeLabel,
     resultStorageKey,
     resultsPath,
@@ -1768,7 +1790,10 @@ export default function GameCourt({ config }: { config: GameCourtConfig }) {
       const next = { ...currentLineup };
       const currentSource = currentPositionForPlayer(currentLineup, player.id);
       const existingSlot = currentSource ? currentLineup[currentSource] : null;
-      const selection = existingSlot?.selection ?? buildDraftSelection(selectedTeam, activeEra);
+      const baseSelection = buildDraftSelection(selectedTeam, activeEra);
+      const selection =
+        existingSlot?.selection ??
+        (resolveDraftSelection ? resolveDraftSelection(player, baseSelection, statsEngineConfig) : baseSelection);
       const targetSlot = next[target];
 
       if (currentSource) {
@@ -1791,7 +1816,7 @@ export default function GameCourt({ config }: { config: GameCourtConfig }) {
         ? `${player.name} swapped to ${target}; ${targetPlayer.name} moved to ${source}.`
         : replacedPlayer
           ? `${player.name} replaced ${replacedPlayer.name} at ${target}.`
-        : `${player.name} assigned to ${target}.`,
+          : `${player.name} assigned to ${target}.`,
     );
     if (!isAdmin && !source) {
       setAwaitingPublicPick(false);
@@ -1908,11 +1933,16 @@ export default function GameCourt({ config }: { config: GameCourtConfig }) {
       return;
     }
 
+    const baseSelection = buildDraftSelection(selectedTeam, activeEra);
+    const resolvedSelection = resolveDraftSelection
+      ? resolveDraftSelection(targetPlayer, baseSelection, statsEngineConfig)
+      : baseSelection;
+
     setLineup((currentLineup) => ({
       ...currentLineup,
       [draggedFromPosition]: {
         player: targetPlayer,
-        selection: buildDraftSelection(selectedTeam, activeEra),
+        selection: resolvedSelection,
       },
     }));
     setSelectedSlot(null);
@@ -2271,7 +2301,10 @@ export default function GameCourt({ config }: { config: GameCourtConfig }) {
   const positionPickerAssignablePositions = positionPickerPlayer ? rosterAssignablePositions(positionPickerPlayer) : [];
   const desktopPositionPickerPlayer = !isMobileViewport ? positionPickerPlayer : null;
   const desktopPositionPickerTooltip = desktopPositionPickerPlayer
-    ? `Select a position for ${desktopPositionPickerPlayer.name}. True-position picks score higher.`
+    ? `Select a position for ${formatPlayerName
+      ? formatPlayerName(desktopPositionPickerPlayer, buildDraftSelection(selectedTeam, activeEra), statsEngineConfig)
+      : desktopPositionPickerPlayer.name
+    }. True-position picks score higher.`
     : null;
   const desktopCourtTip = !desktopPositionPickerPlayer && hasActiveDraftSelection && !isSpinning ? activeTip : null;
   const mobileFooterSlots: MobileGameFooterSlot[] = POSITIONS.map((position) => {
@@ -2279,22 +2312,22 @@ export default function GameCourt({ config }: { config: GameCourtConfig }) {
     const mobileSourceSlot = mobileMoveSource ? lineup[mobileMoveSource] : undefined;
     const canReceiveMobileMove = Boolean(
       mobileSourceSlot &&
-        mobileMoveSource !== position &&
-        placementStatus(lineup, mobileSourceSlot.player, position) !== "blocked",
+      mobileMoveSource !== position &&
+      placementStatus(lineup, mobileSourceSlot.player, position) !== "blocked",
     );
     const selected = selectedSlot === position || mobileMoveSource === position;
     const mobileLineupBadgeAchievements =
-      (mode === "classic" || mode === "per-100") && selected && slot
+      (mode === "classic" || mode === "per-100" || mode === "best-season") && selected && slot
         ? selectCourtBadgeAchievements(
-            buildPlayerAchievements(
-              slot.player,
-              slot.selection,
-              statsEngineConfig,
-              supportsAdjustedStats && showAdjustedStats,
-            ),
-            courtAchievementLimit,
-            badgeScoreWeights,
-          )
+          buildPlayerAchievements(
+            slot.player,
+            slot.selection,
+            statsEngineConfig,
+            supportsAdjustedStats && showAdjustedStats,
+          ),
+          courtAchievementLimit,
+          badgeScoreWeights,
+        )
         : [];
 
     return {
@@ -2360,9 +2393,8 @@ export default function GameCourt({ config }: { config: GameCourtConfig }) {
   return (
     <main
       aria-busy={calculatingResults}
-      className={`game-page game-page-${mode} ${
-        lightMode ? "game-page-light" : "game-page-dark"
-      } min-h-screen bg-[#15171f] text-[#f4f2ec]`}
+      className={`game-page game-page-${mode} ${lightMode ? "game-page-light" : "game-page-dark"
+        } min-h-screen bg-[#15171f] text-[#f4f2ec]`}
     >
       <section className="game-shell mx-auto grid max-w-7xl gap-5 px-4 py-5 sm:px-6 lg:grid-cols-[minmax(420px,520px)_1fr] lg:px-8">
         <aside className="game-roster-panel flex max-h-[720px] min-h-[560px] flex-col overflow-hidden rounded-lg border border-white/10 bg-[#202431] lg:sticky lg:top-5 lg:h-[calc(100vh-132px)] lg:max-h-[calc(100vh-132px)] lg:min-h-0">
@@ -2412,9 +2444,8 @@ export default function GameCourt({ config }: { config: GameCourtConfig }) {
           ) : (
             <>
               <div
-                className={`roster-feed-header border-b border-white/10 px-4 py-4 ${
-                  rosterSpinCtaVisible ? "roster-feed-header-spin-cta" : ""
-                }`}
+                className={`roster-feed-header border-b border-white/10 px-4 py-4 ${rosterSpinCtaVisible ? "roster-feed-header-spin-cta" : ""
+                  }`}
               >
                 <div>
                   <p className="roster-feed-title text-xs font-bold uppercase tracking-[0.16em] text-[#31d6a1]">
@@ -2477,14 +2508,15 @@ export default function GameCourt({ config }: { config: GameCourtConfig }) {
 
                 <p className="roster-selection-summary mt-3 text-xs font-semibold text-[#aeb4c2]">
                   {hasActiveDraftSelection
-                    ? `Showing players with an actual ${selectedTeam} season during the ${fullEraLabel(activeEra)}.`
+                    ? rosterSummaryText
+                      ? rosterSummaryText(selectedTeam, fullEraLabel(activeEra))
+                      : `Showing players with an actual ${selectedTeam} season during the ${fullEraLabel(activeEra)}.`
                     : "No roster drawn yet."}
                 </p>
 
                 <div
-                  className={`roster-filter-row mt-4 flex flex-wrap items-center gap-2 ${
-                    rosterSpinCtaVisible ? "roster-filter-row-mobile-hidden" : ""
-                  }`}
+                  className={`roster-filter-row mt-4 flex flex-wrap items-center gap-2 ${rosterSpinCtaVisible ? "roster-filter-row-mobile-hidden" : ""
+                    }`}
                 >
                   <div
                     aria-label="Position filter"
@@ -2495,11 +2527,10 @@ export default function GameCourt({ config }: { config: GameCourtConfig }) {
                       <button
                         key={filter}
                         aria-pressed={positionFilter === filter}
-                        className={`h-8 rounded-md px-3 text-sm font-black transition ${
-                          positionFilter === filter
-                            ? "bg-[#ff6f13] text-white"
-                            : "text-[#cfd3df] hover:bg-white/[0.06] hover:text-white"
-                        }`}
+                        className={`h-8 rounded-md px-3 text-sm font-black transition ${positionFilter === filter
+                          ? "bg-[#ff6f13] text-white"
+                          : "text-[#cfd3df] hover:bg-white/[0.06] hover:text-white"
+                          }`}
                         type="button"
                         onClick={() => setPositionFilter(filter)}
                       >
@@ -2634,7 +2665,13 @@ export default function GameCourt({ config }: { config: GameCourtConfig }) {
                     {filteredPlayers.map((player) => {
                       const canRosterSwap = rosterDropAllowed(player);
                       const canSelectPlayer = rosterPlayerSelectable(player);
-                      const playerSelection = buildDraftSelection(selectedTeam, activeEra);
+                      const baseSelection = buildDraftSelection(selectedTeam, activeEra);
+                      const playerSelection = resolveDraftSelection
+                        ? resolveDraftSelection(player, baseSelection, statsEngineConfig)
+                        : baseSelection;
+                      const displayPlayerName = formatPlayerName
+                        ? formatPlayerName(player, baseSelection, statsEngineConfig)
+                        : player.name;
                       const rosterFeedAchievements = buildRosterFeedAchievements(
                         player,
                         playerSelection,
@@ -2642,12 +2679,13 @@ export default function GameCourt({ config }: { config: GameCourtConfig }) {
                         supportsAdjustedStats && showAdjustedStats,
                         rosterSortMode,
                       );
-                      const showRosterFeedBadges = (mode === "classic" || mode === "per-100") && rosterSortMode === "mixed";
+                      const showRosterFeedBadges =
+                        (mode === "classic" || mode === "per-100" || mode === "best-season") && rosterSortMode === "mixed";
                       const rosterFeedBadgeAchievements = showRosterFeedBadges
                         ? sortBadgeAchievementsByScore(
-                            rosterFeedAchievements.filter((achievement) => COURT_BADGE_META_BY_ID[achievement.id]),
-                            badgeScoreWeights,
-                          )
+                          rosterFeedAchievements.filter((achievement) => COURT_BADGE_META_BY_ID[achievement.id]),
+                          badgeScoreWeights,
+                        )
                         : [];
                       const rosterFeedStripAchievements = showRosterFeedBadges
                         ? rosterFeedAchievements.filter((achievement) => !COURT_BADGE_META_BY_ID[achievement.id])
@@ -2657,7 +2695,9 @@ export default function GameCourt({ config }: { config: GameCourtConfig }) {
                         <button
                           key={player.id}
                           aria-grabbed={draggedPlayerId === player.id}
-                          className={`roster-player-card roster-mode-${rosterSortMode} player-card grid min-h-[82px] grid-cols-1 gap-3 rounded-lg border px-3 py-3 text-left transition focus:outline-none focus:ring-2 sm:grid-cols-[minmax(150px,0.85fr)_minmax(0,1.15fr)] sm:items-center ${
+                          className={`roster-player-card roster-mode-${rosterSortMode} player-card grid min-h-[82px] grid-cols-1 gap-3 rounded-lg border px-3 ${
+                            showRosterFeedBadges ? "pt-7 pb-3" : "py-3"
+                          } text-left transition focus:outline-none focus:ring-2 sm:grid-cols-[minmax(150px,0.85fr)_minmax(0,1.15fr)] sm:items-center ${
                             draggedPlayerId === player.id ? "player-card-dragging" : ""
                           } ${canRosterSwap ? "player-card-roster-drop" : ""} ${
                             canSelectPlayer ? "" : "player-card-disabled"
@@ -2675,13 +2715,13 @@ export default function GameCourt({ config }: { config: GameCourtConfig }) {
                         >
                           <span className="player-card-info min-w-0">
                             <span className="player-card-name block truncate text-base font-black leading-tight">
-                              {player.name}
+                              {displayPlayerName}
                             </span>
                             <span className="player-card-positions mt-1 block text-xs font-black">
                               {player.positions.join(" / ")}
                             </span>
                             <span className="player-card-team block truncate text-xs font-semibold">
-                              {selectedTeam} - {fullEraLabel(activeEra)}
+                              {playerSelection.team} - {playerSelection.eraLabel}
                             </span>
                           </span>
                           {rosterFeedBadgeAchievements.length ? (
@@ -2723,6 +2763,8 @@ export default function GameCourt({ config }: { config: GameCourtConfig }) {
                 achievementLimit={courtAchievementLimit}
                 badgeScoreWeights={badgeScoreWeights}
                 buildPlayerAchievements={buildPlayerAchievements}
+                formatPlayerName={formatPlayerName}
+                resolveDraftSelection={resolveDraftSelection}
                 statsEngineConfig={statsEngineConfig}
                 showAdjustedStats={supportsAdjustedStats && showAdjustedStats}
                 showAchievements={true}
@@ -3170,8 +3212,10 @@ function CourtSlot({
   badgeScoreWeights,
   buildPlayerAchievements,
   canDragPlayer,
+  formatPlayerName,
   lineup,
   position,
+  resolveDraftSelection,
   selected,
   statsEngineConfig,
   showAdjustedStats,
@@ -3197,8 +3241,18 @@ function CourtSlot({
   ) => Achievement[];
   badgeScoreWeights: Record<string, number>;
   canDragPlayer: boolean;
+  formatPlayerName?: (
+    player: Player,
+    selection: DraftSelection,
+    statsEngineConfig: StatsEngineConfig,
+  ) => string;
   lineup: Lineup;
   position: Position;
+  resolveDraftSelection?: (
+    player: Player,
+    selection: DraftSelection,
+    statsEngineConfig: StatsEngineConfig,
+  ) => DraftSelection;
   selected: boolean;
   statsEngineConfig: StatsEngineConfig;
   showAdjustedStats: boolean;
@@ -3217,9 +3271,21 @@ function CourtSlot({
 }) {
   const slot = lineup[position];
   const player = slot?.player;
+  const resolvedSelection =
+    player && slot
+      ? resolveDraftSelection
+        ? resolveDraftSelection(player, slot.selection, statsEngineConfig)
+        : slot.selection
+      : undefined;
+  const displayName =
+    player && resolvedSelection
+      ? formatPlayerName
+        ? formatPlayerName(player, resolvedSelection, statsEngineConfig)
+        : player.name
+      : undefined;
   const courtAchievements =
-    showAchievements && player && slot
-      ? buildPlayerAchievements(player, slot.selection, statsEngineConfig, showAdjustedStats)
+    showAchievements && player && resolvedSelection
+      ? buildPlayerAchievements(player, resolvedSelection, statsEngineConfig, showAdjustedStats)
       : [];
   const courtBadgeAchievements = selectCourtBadgeAchievements(
     courtAchievements,
@@ -3233,22 +3299,18 @@ function CourtSlot({
 
   return (
     <button
-      className={`court-slot court-slot-${position.toLowerCase()} ${selected ? "court-slot-selected" : ""} ${
-        player ? "court-slot-filled" : ""
-      } ${player && !canDragPlayer ? "court-slot-locked" : ""} ${canDrop ? "court-slot-can-drop" : ""} ${swapTarget ? "court-slot-swap-target" : ""} ${
-        blocked ? "court-slot-blocked" : ""
-      } ${placementActive ? "court-slot-placement-mode" : ""} ${
-        placementAssignable ? "court-slot-placement-target" : ""
-      } ${placementAssignable && placementPrimary ? "court-slot-placement-primary" : ""} ${
-        placementActive && !placementAssignable ? "court-slot-placement-unavailable" : ""
-      }`}
+      className={`court-slot court-slot-${position.toLowerCase()} ${selected ? "court-slot-selected" : ""} ${player ? "court-slot-filled" : ""
+        } ${player && !canDragPlayer ? "court-slot-locked" : ""} ${canDrop ? "court-slot-can-drop" : ""} ${swapTarget ? "court-slot-swap-target" : ""} ${blocked ? "court-slot-blocked" : ""
+        } ${placementActive ? "court-slot-placement-mode" : ""} ${placementAssignable ? "court-slot-placement-target" : ""
+        } ${placementAssignable && placementPrimary ? "court-slot-placement-primary" : ""} ${placementActive && !placementAssignable ? "court-slot-placement-unavailable" : ""
+        }`}
       type="button"
       aria-grabbed={player ? undefined : false}
-      aria-label={player ? `${player.name}, ${position}${courtBadgeSummary}${placementSummary}` : `${position} slot${placementSummary}`}
+      aria-label={player ? `${displayName ?? player.name}, ${position}${courtBadgeSummary}${placementSummary}` : `${position} slot${placementSummary}`}
       aria-disabled={placementActive && !placementAssignable ? true : undefined}
-      data-player-name={player?.name}
+      data-player-name={displayName ?? player?.name}
       draggable={canDragPlayer && Boolean(player)}
-      style={slot ? teamThemeStyle(slot.selection.team) : undefined}
+      style={resolvedSelection ? teamThemeStyle(resolvedSelection.team) : undefined}
       onClick={onSelect}
       onDragEnd={onPlayerDragEnd}
       onDragOver={onDragOver}
@@ -3256,11 +3318,11 @@ function CourtSlot({
       onDrop={onDrop}
     >
       <span className="court-slot-position">{position}</span>
-      {player ? (
+      {player && resolvedSelection ? (
         <>
           <span className="court-slot-name">{playerInitials(player.name)}</span>
           <span className="court-slot-team">
-            {slot.selection.team} - {slot.selection.eraLabel}
+            {resolvedSelection.team} - {resolvedSelection.eraLabel}
           </span>
           {courtBadgeAchievements.length ? <CourtAchievementBadges achievements={courtBadgeAchievements} /> : null}
         </>

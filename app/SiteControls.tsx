@@ -26,6 +26,7 @@ import {
 import HowToOverlay from "./HowToOverlay";
 import {
   ALL_TIME_HOW_TO,
+  BEST_SEASON_HOW_TO,
   CLASSIC_HOW_TO,
   HOME_HOW_TO,
   HOW_TO_STORAGE_KEYS,
@@ -59,6 +60,10 @@ const ROUTE_GUIDES: Record<string, RouteGuide> = {
     content: PER_100_HOW_TO,
     storageKey: HOW_TO_STORAGE_KEYS.per100,
   },
+  "/best-season": {
+    content: BEST_SEASON_HOW_TO,
+    storageKey: HOW_TO_STORAGE_KEYS.bestSeason,
+  },
   "/mystery-draft": {
     content: MYSTERY_DRAFT_HOW_TO,
     storageKey: HOW_TO_STORAGE_KEYS.mysteryDraft,
@@ -75,6 +80,7 @@ const MENU_LINKS = [
   { href: "/classic/you-know-ball", label: "You Know Ball", adminOnly: false },
   { href: "/all-time", label: "All Time", adminOnly: false },
   { href: "/per-100", label: "PER 100", adminOnly: false },
+  { href: "/best-season", label: "Best Season", adminOnly: false },
   { href: "/mystery-draft", label: "Mystery Draft", adminOnly: false },
   { href: "/legacy-engine", label: "Legacy Engine", adminOnly: true },
   { href: "/stats-engine", label: "Stats Engine", adminOnly: true },
@@ -128,7 +134,9 @@ export default function SiteControls() {
     normalizedPathname === "/classic" ||
     normalizedPathname === "/classic/results" ||
     normalizedPathname === "/per-100" ||
-    normalizedPathname === "/per-100/results";
+    normalizedPathname === "/per-100/results" ||
+    normalizedPathname === "/best-season" ||
+    normalizedPathname === "/best-season/results";
   const showAdjustedStatsToggle =
     gameHeaderState?.showAdjustedStatsToggle ?? routeShowsAdjustedStatsToggle;
   const [menuOpen, setMenuOpen] = useState(false);

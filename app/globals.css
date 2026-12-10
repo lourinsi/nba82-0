@@ -3289,7 +3289,7 @@ select {
   display: none;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-player-card {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card {
   align-items: center;
   gap: 16px;
   grid-template-columns: minmax(154px, 0.82fr) minmax(0, 1.18fr);
@@ -3298,27 +3298,27 @@ select {
   padding: 15px 16px 15px 18px;
 }
 
-:is(.game-page-classic, .game-page-per-100) .player-card-info {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .player-card-info {
   display: grid;
   gap: 4px;
 }
 
-:is(.game-page-classic, .game-page-per-100) .player-card-name {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .player-card-name {
   font-size: 1rem;
 }
 
-:is(.game-page-classic, .game-page-per-100) .player-card-positions {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .player-card-positions {
   font-size: 0.72rem;
   line-height: 1;
 }
 
-:is(.game-page-classic, .game-page-per-100) .player-card-team {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .player-card-team {
   color: color-mix(in srgb, var(--team-readable-secondary) 64%, #cfd3df);
   font-size: 0.66rem;
   line-height: 1;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-strip {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-strip {
   display: grid;
   gap: 10px 12px;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -3329,16 +3329,16 @@ select {
   white-space: normal;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-strip::-webkit-scrollbar {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-strip::-webkit-scrollbar {
   display: none;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-stat {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-stat {
   min-width: 0;
   overflow: visible;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-stat-metric {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-stat-metric {
   align-items: center;
   display: grid;
   gap: 4px;
@@ -3346,13 +3346,13 @@ select {
   min-height: 34px;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-value {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-value {
   color: #f4f2ec;
   font-size: 1rem;
   line-height: 1;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-label {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-label {
   color: rgba(207, 211, 223, 0.78);
   font-size: 0.56rem;
   line-height: 1;
@@ -3362,19 +3362,19 @@ select {
   white-space: nowrap;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-stat-award {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-stat-award {
   align-items: center;
   display: grid;
   justify-items: center;
   min-width: 28px;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-stat-award .achievement-value,
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-stat-award .achievement-label {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-stat-award .achievement-value,
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-stat-award .achievement-label {
   display: none;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-badge-face {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-badge-face {
   align-items: center;
   background:
     radial-gradient(circle at 28% 24%, rgba(255, 255, 255, 0.52), transparent 34%),
@@ -3416,29 +3416,29 @@ select {
   white-space: nowrap;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .court-achievement-badge-all-star-logo .achievement-badge-symbol,
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .court-achievement-badge-nba .achievement-badge-symbol,
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .court-achievement-badge-points .achievement-badge-symbol,
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .court-achievement-badge-three-point-title .achievement-badge-symbol,
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .court-achievement-badge-three-point-contest .achievement-badge-symbol,
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .court-achievement-badge-assist .achievement-badge-symbol,
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .court-achievement-badge-rebound .achievement-badge-symbol,
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .court-achievement-badge-defense .achievement-badge-symbol,
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .court-achievement-badge-rookie .achievement-badge-symbol {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .court-achievement-badge-all-star-logo .achievement-badge-symbol,
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .court-achievement-badge-nba .achievement-badge-symbol,
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .court-achievement-badge-points .achievement-badge-symbol,
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .court-achievement-badge-three-point-title .achievement-badge-symbol,
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .court-achievement-badge-three-point-contest .achievement-badge-symbol,
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .court-achievement-badge-assist .achievement-badge-symbol,
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .court-achievement-badge-rebound .achievement-badge-symbol,
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .court-achievement-badge-defense .achievement-badge-symbol,
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .court-achievement-badge-rookie .achievement-badge-symbol {
   font-size: 0.4rem;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-mode-awards .achievement-strip {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards .achievement-strip {
   gap: 10px;
   grid-template-columns: repeat(3, 28px);
   justify-content: end;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-mode-mixed {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-mixed {
   margin-top: 10px;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-mode-mixed .achievement-strip {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-mixed .achievement-strip {
   overflow: visible;
 }
 
@@ -3460,11 +3460,11 @@ select {
   width: 22px;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-mode-awards {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards {
   min-height: 92px;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-mode-awards .achievement-strip {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards .achievement-strip {
   display: flex;
   gap: 20px;
   justify-content: flex-start;
@@ -3474,7 +3474,7 @@ select {
   white-space: nowrap;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-mode-awards .achievement-stat-award {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards .achievement-stat-award {
   display: grid;
   gap: 2px;
   justify-items: center;
@@ -3482,26 +3482,26 @@ select {
   position: static;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-mode-awards .achievement-stat-award .achievement-badge-face {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards .achievement-stat-award .achievement-badge-face {
   display: none;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-mode-awards .achievement-stat-award .achievement-value,
-:is(.game-page-classic, .game-page-per-100) .roster-mode-awards .achievement-stat-award .achievement-label {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards .achievement-stat-award .achievement-value,
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards .achievement-stat-award .achievement-label {
   display: block;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-mode-awards .achievement-stat-award .achievement-value {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards .achievement-stat-award .achievement-value {
   color: #f4f2ec;
   font-size: 1rem;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-mode-awards .achievement-stat-award .achievement-label {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards .achievement-stat-award .achievement-label {
   color: rgba(207, 211, 223, 0.78);
   font-size: 0.56rem;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-player-card {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card {
   align-items: center;
   gap: 16px;
   grid-template-columns: minmax(170px, 0.8fr) minmax(0, 1.2fr);
@@ -3509,12 +3509,12 @@ select {
   padding: 12px 16px 12px 18px;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-mode-mixed {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-mixed {
   margin-top: 12px;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-strip,
-:is(.game-page-classic, .game-page-per-100) .roster-mode-awards .achievement-strip {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-strip,
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards .achievement-strip {
   align-items: center;
   display: flex;
   flex-wrap: nowrap;
@@ -3528,34 +3528,34 @@ select {
   white-space: nowrap;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-stat,
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-stat:nth-child(n + 9) {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-stat,
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-stat:nth-child(n + 9) {
   display: grid;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-stat-metric,
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-stat-award {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-stat-metric,
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-stat-award {
   flex: 0 0 auto;
   gap: 4px;
   min-height: 36px;
   min-width: 54px;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-stat-pra {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-stat-pra {
   min-width: 72px;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-mode-awards .achievement-stat-award {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards .achievement-stat-award {
   min-width: 48px;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-value,
-:is(.game-page-classic, .game-page-per-100) .roster-mode-awards .achievement-stat-award .achievement-value {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-value,
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards .achievement-stat-award .achievement-value {
   font-size: 1rem;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-label,
-:is(.game-page-classic, .game-page-per-100) .roster-mode-awards .achievement-stat-award .achievement-label {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-label,
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards .achievement-stat-award .achievement-label {
   font-size: 0.56rem;
 }
 
@@ -4770,7 +4770,7 @@ select {
   transform: translateY(0);
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-player-card {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card {
   padding-top: 28px;
 }
 
@@ -5000,11 +5000,11 @@ select {
   font-weight: 950;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-badge-face.court-achievement-badge-dpoy {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-badge-face.court-achievement-badge-dpoy {
   width: 24px;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-badge-face.court-achievement-badge-roy {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-badge-face.court-achievement-badge-roy {
   width: 24px;
 }
 
@@ -5660,7 +5660,7 @@ select {
     gap: 14px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-draw-grid {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-draw-grid {
     align-items: center;
     gap: 8px;
     grid-template-columns: max-content max-content;
@@ -5672,7 +5672,7 @@ select {
     min-height: 110px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-draw-grid .spin-tile {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-draw-grid .spin-tile {
     border-radius: 999px;
     min-height: 42px;
     min-width: 72px;
@@ -5697,7 +5697,7 @@ select {
     padding: 11px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-draw-grid .spin-tile-inner {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-draw-grid .spin-tile-inner {
     display: block;
     padding: 0;
   }
@@ -5706,7 +5706,7 @@ select {
     justify-content: center;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-draw-grid .spin-tile-topline {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-draw-grid .spin-tile-topline {
     display: none;
   }
 
@@ -5726,7 +5726,7 @@ select {
     padding: 0 8px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-draw-grid .spin-tile-reel {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-draw-grid .spin-tile-reel {
     border-radius: 999px;
     min-height: 40px;
     padding: 0 15px;
@@ -5737,7 +5737,7 @@ select {
     text-align: center;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-draw-grid .spin-tile-value {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-draw-grid .spin-tile-value {
     font-size: 1.08rem;
     line-height: 1;
     text-shadow: none;
@@ -5858,7 +5858,7 @@ select {
     white-space: nowrap;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card {
     align-items: stretch;
     gap: 14px;
     grid-template-columns: minmax(0, 1fr);
@@ -5866,56 +5866,56 @@ select {
     padding: 14px 16px 15px 18px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .player-card-info {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .player-card-info {
     gap: 5px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .player-card-name {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .player-card-name {
     font-size: 1.02rem;
     line-height: 1.04;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .player-card-positions {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .player-card-positions {
     font-size: 0.72rem;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .player-card-team {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .player-card-team {
     font-size: 0.62rem;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-strip {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-strip {
     gap: 11px 10px;
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-stat {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-stat {
     overflow: visible;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-stat:nth-child(n + 9) {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-stat:nth-child(n + 9) {
     display: grid;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-stat-metric {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-stat-metric {
     gap: 4px;
     min-height: 38px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-value {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-value {
     font-size: 1rem;
     line-height: 1;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-stat-award {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-stat-award {
     justify-items: center;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-label {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-label {
     font-size: 0.56rem;
     line-height: 1;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-badge-face {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-badge-face {
     height: 26px;
     width: 26px;
   }
@@ -5930,16 +5930,16 @@ select {
     width: 20px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-awards {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards {
     min-height: 104px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-awards .achievement-strip {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards .achievement-strip {
     grid-template-columns: repeat(3, 30px);
     justify-content: start;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card {
     align-items: center;
     gap: 12px;
     grid-template-columns: minmax(132px, 0.72fr) minmax(0, 1.28fr);
@@ -5947,29 +5947,29 @@ select {
     padding: 12px 12px 12px 16px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-mixed {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-mixed {
     margin-top: 11px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .player-card-info {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .player-card-info {
     gap: 4px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .player-card-name {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .player-card-name {
     font-size: 0.98rem;
     line-height: 1.04;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .player-card-positions {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .player-card-positions {
     font-size: 0.7rem;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .player-card-team {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .player-card-team {
     font-size: 0.62rem;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-strip,
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-awards .achievement-strip {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-strip,
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards .achievement-strip {
     display: flex;
     flex-wrap: nowrap;
     gap: 18px;
@@ -5980,23 +5980,23 @@ select {
     white-space: nowrap;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-stat-metric,
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-stat-award {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-stat-metric,
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-stat-award {
     min-height: 34px;
     min-width: 48px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-stat-pra {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-stat-pra {
     min-width: 68px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-value,
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-awards .achievement-stat-award .achievement-value {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-value,
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards .achievement-stat-award .achievement-value {
     font-size: 0.96rem;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-label,
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-awards .achievement-stat-award .achievement-label {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-label,
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards .achievement-stat-award .achievement-label {
     font-size: 0.52rem;
   }
 
@@ -6287,68 +6287,68 @@ select {
     font-size: 0.46rem;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card {
     gap: 12px;
     grid-template-columns: minmax(0, 1fr);
     min-height: 128px;
     padding: 13px 14px 14px 16px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-strip {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-strip {
     gap: 10px 8px;
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-value {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-value {
     font-size: 0.9rem;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-label {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-label {
     font-size: 0.5rem;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-badge-face {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-badge-face {
     height: 24px;
     width: 24px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-awards {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards {
     min-height: 100px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-awards .achievement-strip {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards .achievement-strip {
     grid-template-columns: repeat(3, 28px);
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card {
     gap: 10px;
     grid-template-columns: minmax(116px, 0.68fr) minmax(0, 1.32fr);
     min-height: 82px;
     padding: 11px 10px 11px 14px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-strip,
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-awards .achievement-strip {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-strip,
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards .achievement-strip {
     gap: 15px;
     grid-template-columns: none;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-stat-metric,
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-stat-award {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-stat-metric,
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-stat-award {
     min-width: 44px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-stat-pra {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-stat-pra {
     min-width: 64px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-value,
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-awards .achievement-stat-award .achievement-value {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-value,
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards .achievement-stat-award .achievement-value {
     font-size: 0.88rem;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-label,
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-awards .achievement-stat-award .achievement-label {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-label,
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards .achievement-stat-award .achievement-label {
     font-size: 0.48rem;
   }
 
@@ -6368,163 +6368,163 @@ select {
 }
 
 /* Classic roster feed: keep primary stat lanes visible, let overflow scroll. */
-:is(.game-page-classic, .game-page-per-100) .roster-player-card {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card {
   gap: 14px;
   grid-template-columns: minmax(150px, 0.7fr) minmax(0, 1.3fr);
   min-height: 86px;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-strip {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-strip {
   gap: 10px;
   overscroll-behavior-x: contain;
   padding: 2px 2px 6px;
   scrollbar-width: thin;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-strip::-webkit-scrollbar {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-strip::-webkit-scrollbar {
   display: block;
   height: 6px;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-mode-stats .achievement-strip {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-stats .achievement-strip {
   display: flex;
   gap: 6px;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-mode-stats .achievement-stat-metric {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-stats .achievement-stat-metric {
   flex: 0 0 calc((100% - 24px) / 5);
   min-width: 0;
   width: auto;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-mode-mixed .achievement-strip {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-mixed .achievement-strip {
   display: flex;
   gap: 5px;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-mode-mixed .achievement-stat {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-mixed .achievement-stat {
   flex: 0 0 calc((100% - 15px) / 4);
   min-width: 0;
   width: auto;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-mode-awards .achievement-strip {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards .achievement-strip {
   gap: 18px;
 }
 
 @media (max-width: 760px) {
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card {
     gap: 8px;
     grid-template-columns: minmax(102px, 0.52fr) minmax(0, 1.48fr);
     min-height: 76px;
     padding: 10px 10px 10px 14px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .player-card-info {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .player-card-info {
     gap: 3px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .player-card-name {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .player-card-name {
     font-size: 0.88rem;
     line-height: 1.02;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .player-card-positions {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .player-card-positions {
     font-size: 0.62rem;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .player-card-team {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .player-card-team {
     font-size: 0.58rem;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-strip {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-strip {
     gap: 6px;
     padding: 2px 0 5px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-stat-metric,
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-stat-award {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-stat-metric,
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-stat-award {
     min-height: 31px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-stats .achievement-strip {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-stats .achievement-strip {
     gap: 4px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-stats .achievement-stat-metric {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-stats .achievement-stat-metric {
     flex-basis: calc((100% - 16px) / 5);
     min-width: 0;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-mixed .achievement-strip {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-mixed .achievement-strip {
     gap: 4px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-mixed .achievement-stat {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-mixed .achievement-stat {
     flex-basis: calc((100% - 12px) / 4);
     min-width: 0;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-value,
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-awards .achievement-stat-award .achievement-value {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-value,
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards .achievement-stat-award .achievement-value {
     font-size: 0.88rem;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-label,
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-awards .achievement-stat-award .achievement-label {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-label,
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards .achievement-stat-award .achievement-label {
     font-size: 0.48rem;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-awards .achievement-strip {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards .achievement-strip {
     gap: 14px;
   }
 }
 
 @media (max-width: 390px) {
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card {
     gap: 7px;
     grid-template-columns: minmax(92px, 0.5fr) minmax(0, 1.5fr);
     padding: 10px 9px 10px 12px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .player-card-name {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .player-card-name {
     font-size: 0.82rem;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .player-card-positions {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .player-card-positions {
     font-size: 0.58rem;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .player-card-team {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .player-card-team {
     font-size: 0.54rem;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-strip {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-strip {
     gap: 5px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-stats .achievement-strip,
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-mixed .achievement-strip {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-stats .achievement-strip,
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-mixed .achievement-strip {
     gap: 3px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-stats .achievement-stat-metric {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-stats .achievement-stat-metric {
     flex-basis: calc((100% - 12px) / 5);
     min-width: 0;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-mixed .achievement-stat {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-mixed .achievement-stat {
     flex-basis: calc((100% - 9px) / 4);
     min-width: 0;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-value,
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-awards .achievement-stat-award .achievement-value {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-value,
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards .achievement-stat-award .achievement-value {
     font-size: 0.82rem;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-label,
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-awards .achievement-stat-award .achievement-label {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-label,
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-awards .achievement-stat-award .achievement-label {
     font-size: 0.44rem;
   }
 }
@@ -7014,62 +7014,62 @@ select {
 }
 
 @media (max-width: 760px) {
-  :is(.game-page-classic, .game-page-per-100) .game-header-inner,
-  :is(.game-page-classic, .game-page-per-100) .game-shell,
-  :is(.game-page-classic, .game-page-per-100) .mobile-game-footer {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .game-header-inner,
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .game-shell,
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .mobile-game-footer {
     max-width: 560px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .game-shell {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .game-shell {
     padding: 0 2px 0;
     width: 100%;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .game-roster-panel {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .game-roster-panel {
     border-left: 1px solid rgba(255, 255, 255, 0.11);
     border-radius: 8px;
     border-right: 1px solid rgba(255, 255, 255, 0.11);
   }
 
-  :is(.game-page-classic, .game-page-per-100) .game-roster-panel > .border-b {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .game-roster-panel > .border-b {
     padding: 12px 24px 14px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .mobile-draw-row {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .mobile-draw-row {
     margin-top: 0;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-selection-summary {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-selection-summary {
     display: none;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-filter-row {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-filter-row {
     gap: 12px;
     grid-template-columns: 150px minmax(128px, 1fr) minmax(110px, 120px);
     margin-top: 26px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .position-filter-group {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .position-filter-group {
     display: grid;
     gap: 2px;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     width: 150px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .position-filter-group button {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .position-filter-group button {
     min-width: 0;
     padding-left: 0;
     padding-right: 0;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-filter-row input,
-  :is(.game-page-classic, .game-page-per-100) .roster-filter-row select,
-  :is(.game-page-classic, .game-page-per-100) .roster-sort-control {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-filter-row input,
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-filter-row select,
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-sort-control {
     min-width: 0;
     width: 100%;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-list-scroll {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-list-scroll {
     padding-left: 24px;
     padding-right: 22px;
   }
@@ -7109,7 +7109,7 @@ select {
     transform: translateX(20px);
   }
 
-  .game-page-light:is(.game-page-classic, .game-page-per-100) {
+  .game-page-light:is(.game-page-classic, .game-page-per-100, .game-page-best-season) {
     background:
       radial-gradient(circle at 18% -12%, rgba(255, 111, 19, 0.13), transparent 24rem),
       radial-gradient(circle at 92% 14%, rgba(79, 120, 196, 0.12), transparent 22rem),
@@ -7126,14 +7126,14 @@ select {
     color: #1c2431;
   }
 
-  .game-page-light:is(.game-page-classic, .game-page-per-100) .game-roster-panel {
+  .game-page-light:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .game-roster-panel {
     background:
       linear-gradient(180deg, rgba(255, 255, 255, 0.52), rgba(241, 245, 251, 0.94) 36%),
       #edf2f8;
     box-shadow: 0 16px 30px rgba(54, 68, 92, 0.15);
   }
 
-  .game-page-light:is(.game-page-classic, .game-page-per-100) .game-roster-panel > .border-b {
+  .game-page-light:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .game-roster-panel > .border-b {
     border-color: rgba(40, 49, 67, 0.13);
   }
 
@@ -7189,9 +7189,9 @@ select {
     text-shadow: none;
   }
 
-  .game-page-light:is(.game-page-classic, .game-page-per-100) .roster-player-card .player-card-team,
-  .game-page-light:is(.game-page-classic, .game-page-per-100) .roster-player-card .player-card-positions,
-  .game-page-light:is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-label {
+  .game-page-light:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .player-card-team,
+  .game-page-light:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .player-card-positions,
+  .game-page-light:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-label {
     color: #2f3d51 !important;
     text-shadow: none;
   }
@@ -7235,26 +7235,26 @@ select {
 }
 
 @media (max-width: 430px) {
-  :is(.game-page-classic, .game-page-per-100) .game-roster-panel > .border-b {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .game-roster-panel > .border-b {
     padding-left: 18px;
     padding-right: 18px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-filter-row {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-filter-row {
     gap: 8px;
     grid-template-columns: 136px minmax(0, 1fr) 104px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .position-filter-group {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .position-filter-group {
     width: 136px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-list-scroll {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-list-scroll {
     padding-left: 18px;
     padding-right: 16px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .mobile-bottom-nav-item span {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .mobile-bottom-nav-item span {
     font-size: 0.5rem;
   }
 }
@@ -7891,14 +7891,14 @@ select {
   }
 
   .game-page .game-shell,
-  :is(.game-page-classic, .game-page-per-100) .game-shell,
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .game-shell,
   .game-page-all-time .game-shell {
     max-width: 560px;
     padding: 8px 10px 12px;
   }
 
   .game-page .game-roster-panel,
-  :is(.game-page-classic, .game-page-per-100) .game-roster-panel,
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .game-roster-panel,
   .game-page-all-time .game-roster-panel {
     height: calc(100svh - var(--site-topbar-height) - 140px);
     min-height: 0;
@@ -8076,8 +8076,8 @@ select {
   display: flex;
 }
 
-:is(.game-page-classic, .game-page-per-100) .roster-mode-mixed .achievement-strip,
-:is(.game-page-classic, .game-page-per-100) .roster-mode-stats .achievement-strip {
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-mixed .achievement-strip,
+:is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-stats .achievement-strip {
   align-items: center;
   display: flex;
   flex-wrap: nowrap;
@@ -8089,24 +8089,24 @@ select {
     display: none !important;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-player-card .achievement-strip {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-player-card .achievement-strip {
     overflow-x: auto;
     overflow-y: hidden;
     scrollbar-width: thin;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-stats .achievement-stat-metric,
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-mixed .achievement-stat {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-stats .achievement-stat-metric,
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-mixed .achievement-stat {
     flex: 0 0 56px;
     min-width: 56px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-mixed .achievement-stat-pra {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-mixed .achievement-stat-pra {
     flex-basis: 82px;
     min-width: 82px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-mixed .achievement-stat-ws-48 {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-mixed .achievement-stat-ws-48 {
     flex-basis: 62px;
     min-width: 62px;
   }
@@ -8151,13 +8151,13 @@ select {
 }
 
 @media (max-width: 430px) {
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-stats .achievement-stat-metric,
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-mixed .achievement-stat {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-stats .achievement-stat-metric,
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-mixed .achievement-stat {
     flex-basis: 54px;
     min-width: 54px;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-mode-mixed .achievement-stat-pra {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-mode-mixed .achievement-stat-pra {
     flex-basis: 80px;
     min-width: 80px;
   }
@@ -8194,15 +8194,15 @@ select {
 }
 
 @media (max-width: 760px) {
-  :is(.game-page-classic, .game-page-per-100) .roster-feed-header-spin-cta {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-feed-header-spin-cta {
     padding-top: 2px !important;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-feed-header-spin-cta .roster-count {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-feed-header-spin-cta .roster-count {
     display: none !important;
   }
 
-  :is(.game-page-classic, .game-page-per-100) .roster-feed-header-spin-cta .next-draw-card {
+  :is(.game-page-classic, .game-page-per-100, .game-page-best-season) .roster-feed-header-spin-cta .next-draw-card {
     justify-content: center;
     margin-top: 10px !important;
   }

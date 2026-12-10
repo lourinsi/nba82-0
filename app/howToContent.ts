@@ -17,6 +17,7 @@ export type HowToOverlayContent = {
 export const HOW_TO_STORAGE_KEYS = {
   home: "nba82_how_to_home_dismissed",
   allTime: "nba82_how_to_all_time_dismissed",
+  bestSeason: "nba82_how_to_best_season_dismissed",
   classic: "nba82_how_to_classic_dismissed",
   mysteryDraft: "nba82_how_to_mystery_draft_dismissed",
   per100: "nba82_how_to_per_100_dismissed",
@@ -58,6 +59,15 @@ export const HOME_HOW_TO = {
     },
     {
       eyebrow: "Playable",
+      title: "Best Season",
+      description: "Draft only each player's single best season in that team and era.",
+      steps: [
+        "Every player is represented by their highest-scoring season for the spun team and era.",
+        "Labels, stats, and accolades come strictly from that one peak season.",
+      ],
+    },
+    {
+      eyebrow: "Playable",
       title: "Mystery Draft",
       description: "Bid salary on hidden season cards using the selected stat adjustment.",
       steps: [
@@ -76,6 +86,32 @@ export const HOME_HOW_TO = {
     },
   ],
   footer: "Use Don't Show Again to hide this guide until local storage is cleared.",
+} satisfies HowToOverlayContent;
+
+export const BEST_SEASON_HOW_TO = {
+  eyebrow: "Best Season Guide",
+  title: "Best Season Mode",
+  intro:
+    "Spin a team and era, then draft from each player's single best season in that stint using Per 100 scoring and that season's own accolades.",
+  sections: [
+    {
+      title: "The Draft",
+      description: "Only one peak season per player exists in each team-era pool.",
+      steps: [
+        "Fill PG, SG, SF, PF, and C.",
+        "A player's label, stats, and awards belong strictly to that single best season.",
+      ],
+    },
+    {
+      title: "Scoring",
+      description: "Seasons are graded with the Per 100 engine plus single-season accolades.",
+      steps: [
+        "Per-100 PTS, REB, AST, TS+, OWS, DWS, MPG, and single-season awards drive the score.",
+        "Use the stat toggle to switch between raw per-game stats and per-100 possession stats.",
+      ],
+    },
+  ],
+  footer: "No full-era accumulation: only the peak season counts.",
 } satisfies HowToOverlayContent;
 
 export const PER_100_HOW_TO = {
