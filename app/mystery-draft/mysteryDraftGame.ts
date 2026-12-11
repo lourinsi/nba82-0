@@ -24,9 +24,11 @@ export type MysteryDraftSettings = {
   awardFilter: MysteryAwardFilter;
   customEndYear: number;
   customStartYear: number;
+  maxPasses: number;
   maxSpins: number;
   minimumOffer: number;
   offerIncrement: number;
+  randomSeason: boolean;
   removeOfferedStintAfterSpin: boolean;
   revealAfterPass: boolean;
   revealTruePrice: boolean;
@@ -134,11 +136,13 @@ export const RANGE_MYSTERY_POOL_BIAS_DEFAULTS: MysteryPoolBiasWeights = Object.f
 });
 
 export const DEFAULT_MYSTERY_DRAFT_SETTINGS: MysteryDraftSettings = Object.freeze({
-  salaryCap: 1000,
+  salaryCap: 500,
   rosterSize: 5,
+  maxPasses: 2,
   maxSpins: 15,
   minimumOffer: 1,
   offerIncrement: 1,
+  randomSeason: false,
   top100: ALL_TIME_MYSTERY_POOL_BIAS_DEFAULTS.top100,
   award: ALL_TIME_MYSTERY_POOL_BIAS_DEFAULTS.award,
   activeStar: ALL_TIME_MYSTERY_POOL_BIAS_DEFAULTS.activeStar,
@@ -299,8 +303,10 @@ export type MysteryDraftGameState = {
   acquiredPlayerNames: string[];
   currentCard: MysteryDraftCard | null;
   lastResult: MysteryDraftOfferResult | null;
+  maxPasses: number;
   maxSpins: number;
   offeredStintKeys: string[];
+  passesUsed: number;
   roster: MysteryDraftRosterCard[];
   rosterSize: number;
   salaryCap: number;
@@ -487,6 +493,12 @@ function positiveInteger(value: unknown, fallback: number) {
   return Number.isFinite(numeric) && numeric > 0 ? Math.round(numeric) : fallback;
 }
 
+function nonNegativeInteger(value: unknown, fallback: number) {
+  const numeric = Number(value);
+
+  return Number.isFinite(numeric) && numeric >= 0 ? Math.round(numeric) : fallback;
+}
+
 function positiveNumber(value: unknown, fallback: number) {
   const numeric = Number(value);
 
@@ -556,7 +568,7 @@ export function normalizePoolWeights(weights: Partial<MysteryPoolBiasWeights>): 
   if (diff !== 0) {
     const largestKey = MYSTERY_POOL_BIAS_KEYS.reduce((best, key) =>
       normalized[key] > normalized[best] ? key : best,
-    MYSTERY_POOL_BIAS_KEYS[0]);
+      MYSTERY_POOL_BIAS_KEYS[0]);
 
     normalized[largestKey] = Math.round((normalized[largestKey] + diff) * 10) / 10;
   }
@@ -802,9 +814,11 @@ function normalizeSettings(settings: MysteryDraftSettingsInput = {}): MysteryDra
   return {
     salaryCap: positiveInteger(settings.salaryCap, DEFAULT_MYSTERY_DRAFT_SETTINGS.salaryCap),
     rosterSize: positiveInteger(settings.rosterSize, DEFAULT_MYSTERY_DRAFT_SETTINGS.rosterSize),
+    maxPasses: nonNegativeInteger(settings.maxPasses, DEFAULT_MYSTERY_DRAFT_SETTINGS.maxPasses),
     maxSpins: positiveInteger(settings.maxSpins, DEFAULT_MYSTERY_DRAFT_SETTINGS.maxSpins),
     minimumOffer: positiveInteger(settings.minimumOffer, DEFAULT_MYSTERY_DRAFT_SETTINGS.minimumOffer),
     offerIncrement: positiveInteger(settings.offerIncrement, DEFAULT_MYSTERY_DRAFT_SETTINGS.offerIncrement),
+    randomSeason: Boolean(settings.randomSeason ?? DEFAULT_MYSTERY_DRAFT_SETTINGS.randomSeason),
     ...poolWeights,
     awardFilter: allowedAwardFilter(settings.awardFilter),
     activeStarFilter: allowedAwardFilter(settings.activeStarFilter),
@@ -2064,8 +2078,8 @@ function createCardFromStint(
   const hiddenSeason =
     poolSource === "award"
       ? weightedRandomItem(stint.eligibleSeasons, (season) =>
-          getAwardCandidateWeight(stint.player, stint.selection, season.sourceSeason, settings.awardFilter),
-        )
+        getAwardCandidateWeight(stint.player, stint.selection, season.sourceSeason, settings.awardFilter),
+      )
       : randomItem(stint.eligibleSeasons);
   const { marketMax, marketMin } = calculateMarketRange(stint.eligibleSeasons);
   const eligiblePositions = uniquePositions(stint.eligibleSeasons.flatMap((season) => season.eligiblePositions));
@@ -2136,8 +2150,10 @@ export function createMysteryDraftGame(settings: MysteryDraftSettingsInput = {})
     acquiredPlayerNames: [],
     currentCard: null,
     lastResult: null,
+    maxPasses: normalizedSettings.maxPasses,
     maxSpins: normalizedSettings.maxSpins,
     offeredStintKeys: [],
+    passesUsed: 0,
     roster: [],
     rosterSize: normalizedSettings.rosterSize,
     salaryCap: normalizedSettings.salaryCap,
@@ -2161,6 +2177,36 @@ export function rosterSlotsRemaining(state: MysteryDraftGameState) {
   return Math.max(0, state.rosterSize - state.roster.length);
 }
 
+export function passesRemaining(state: MysteryDraftGameState) {
+  return Math.max(0, state.maxPasses - state.passesUsed);
+}
+
+export function hasAffordableOptionForCurrentCard(state: MysteryDraftGameState) {
+  if (!state.currentCard) {
+    return false;
+  }
+
+  const legalMax = maxLegalOffer(state);
+
+  if (!state.settings.randomSeason) {
+    return state.currentCard.eligibleSeasons.some((season) => season.reservePrice <= legalMax);
+  }
+
+  return minimumLegalOfferForCurrentCard(state) <= legalMax;
+}
+
+export function canPassCurrentCard(state: MysteryDraftGameState) {
+  if (!state.currentCard) {
+    return false;
+  }
+
+  if (state.lastResult?.resultType === "REJECTED_COUNTER") {
+    return true;
+  }
+
+  return passesRemaining(state) > 0 || !hasAffordableOptionForCurrentCard(state);
+}
+
 export function maxLegalOffer(state: MysteryDraftGameState) {
   const slotsRemaining = rosterSlotsRemaining(state);
 
@@ -2180,7 +2226,7 @@ export function mysteryDraftFinalScore(state: MysteryDraftGameState) {
 }
 
 function stateWithStatusForRunEnd(state: MysteryDraftGameState): MysteryDraftGameState {
-  if (state.roster.length >= state.rosterSize || (state.spinsUsed >= state.maxSpins && !state.currentCard)) {
+  if (state.roster.length >= state.rosterSize) {
     return { ...state, status: "COMPLETE" };
   }
 
@@ -2218,10 +2264,10 @@ function spinCandidatesForSource(
   const awardQualifiedPlayerIds =
     poolSource === "award"
       ? getAwardQualifiedPlayerIds(
-          allMysteryPlayerSeasons(players),
-          mysterySeasonPoolRange(state.settings),
-          state.settings.awardFilter,
-        )
+        allMysteryPlayerSeasons(players),
+        mysterySeasonPoolRange(state.settings),
+        state.settings.awardFilter,
+      )
       : null;
   const options: MysteryCandidateStintOptions = {
     ignoreSeasonPool: poolSource === "activeStar",
@@ -2265,6 +2311,49 @@ function broadestSpinCandidates(
   });
 }
 
+function findOneDollarSpinCandidates(
+  players: Player[],
+  state: MysteryDraftGameState,
+  statsEngineConfig: StatsEngineConfig,
+): MysteryDraftSpinCandidate[] {
+  const maxPrice = 1;
+  const poolMatches = shuffled(players).flatMap((player) => {
+    if (
+      !player.id ||
+      !player.name ||
+      !Array.isArray(player.career_seasons) ||
+      player.career_seasons.length === 0 ||
+      playerAlreadyAcquired(player, state)
+    ) {
+      return [];
+    }
+
+    return playerCandidateStints(player, state, statsEngineConfig)
+      .filter((stint) => stint.eligibleSeasons.some((season) => season.reservePrice <= maxPrice))
+      .map((stint) => spinCandidateFromStint(stint, "wildcard"));
+  });
+
+  if (poolMatches.length) {
+    return poolMatches;
+  }
+
+  return shuffled(players).flatMap((player) => {
+    if (
+      !player.id ||
+      !player.name ||
+      !Array.isArray(player.career_seasons) ||
+      player.career_seasons.length === 0 ||
+      playerAlreadyAcquired(player, state)
+    ) {
+      return [];
+    }
+
+    return playerCandidateStints(player, state, statsEngineConfig, { ignoreSeasonPool: true })
+      .filter((stint) => stint.eligibleSeasons.some((season) => season.reservePrice <= maxPrice))
+      .map((stint) => spinCandidateFromStint(stint, "wildcard"));
+  });
+}
+
 export function generateSpinCandidates(
   state: MysteryDraftGameState,
   players: Player[],
@@ -2285,12 +2374,28 @@ export function generateSpinCandidates(
     };
   }
 
-  if (state.spinsUsed >= state.maxSpins || state.roster.length >= state.rosterSize) {
+  if (state.roster.length >= state.rosterSize) {
     return { candidates: [], state: completeMysteryDraftGame(state) };
   }
 
-  const warnings: string[] = [];
+  const legalMax = maxLegalOffer(state);
   const targetCount = clamp(Math.round(count), 1, 80);
+
+  if (legalMax <= 1) {
+    const oneDollarCandidates = findOneDollarSpinCandidates(players, state, statsEngineConfig).slice(0, targetCount);
+
+    if (oneDollarCandidates.length) {
+      return {
+        candidates: oneDollarCandidates,
+        state: {
+          ...state,
+          warnings: appendWarnings(state, ["Low budget: rolled a $1 player."]),
+        },
+      };
+    }
+  }
+
+  const warnings: string[] = [];
   const counts = getCategoryCounts(
     {
       activeStar: state.settings.activeStar,
@@ -2459,7 +2564,7 @@ export function selectVisibleMysteryStint(
     };
   }
 
-  if (state.spinsUsed >= state.maxSpins || state.roster.length >= state.rosterSize) {
+  if (state.roster.length >= state.rosterSize) {
     return completeMysteryDraftGame(state);
   }
 
@@ -2582,6 +2687,83 @@ export function validateMysteryDraftOffer(state: MysteryDraftGameState, offer: n
   }
 
   return { message: null, valid: true };
+}
+
+export function selectMysteryDraftSeason(
+  state: MysteryDraftGameState,
+  seasonId: string,
+): MysteryDraftGameState {
+  if (!state.currentCard) {
+    return {
+      ...state,
+      warnings: appendWarnings(state, ["Spin a card before selecting a season."]),
+    };
+  }
+
+  const season = state.currentCard.eligibleSeasons.find((entry) => entry.seasonId === seasonId);
+
+  if (!season) {
+    return {
+      ...state,
+      warnings: appendWarnings(state, ["Selected season is not available for this card."]),
+    };
+  }
+
+  const price = season.reservePrice;
+  const legalMax = maxLegalOffer(state);
+
+  if (price > state.salaryRemaining) {
+    return {
+      ...state,
+      warnings: appendWarnings(state, ["Not enough salary remaining for this season."]),
+    };
+  }
+
+  if (price > legalMax) {
+    return {
+      ...state,
+      warnings: appendWarnings(state, [`Max legal spend is $${legalMax} so you can still fill the roster.`]),
+    };
+  }
+
+  const revealedCard = revealedCardFromSeason(state.currentCard, season, price, {
+    scoreMultiplier: 1.00,
+    truePrice: price,
+    wasSniped: false,
+  });
+  const roster = [...state.roster, revealedCard];
+  const salaryRemaining = state.salaryRemaining - price;
+  const acquiredPlayerIds = Array.from(new Set([...state.acquiredPlayerIds, state.currentCard.playerId]));
+  const acquiredPlayerNames = Array.from(new Set([...state.acquiredPlayerNames, normalizeName(state.currentCard.playerName)]));
+  const nextState = {
+    ...state,
+    acquiredPlayerIds,
+    acquiredPlayerNames,
+    currentCard: null,
+    lastResult: {
+      accepted: true,
+      acceptedSecondOffer: false,
+      addedToRoster: true,
+      baseScore: season.score,
+      cardLost: false,
+      finalScore: season.score,
+      label: "Accepted",
+      minimumNeeded: price,
+      paidAmount: price,
+      resultType: "ACCEPTED",
+      revealedCard,
+      salarySpent: price,
+      scoreMultiplier: 1.00,
+      secondOffer: null,
+      truePrice: price,
+      userOffer: price,
+      wasSniped: false,
+    } satisfies MysteryDraftOfferResult,
+    roster,
+    salaryRemaining,
+  };
+
+  return stateWithStatusForRunEnd(nextState);
 }
 
 export function submitMysteryDraftOffer(state: MysteryDraftGameState, offer: number): MysteryDraftGameState {
@@ -2753,6 +2935,7 @@ export function declineMysteryDraftSecondOffer(state: MysteryDraftGameState): My
   const nextState = {
     ...state,
     currentCard: null,
+    passesUsed: Math.min(state.maxPasses, state.passesUsed + 1),
     lastResult: {
       ...counterResult,
       accepted: false,
@@ -2780,13 +2963,28 @@ export function passMysteryDraftCard(state: MysteryDraftGameState): MysteryDraft
     return state;
   }
 
+  const hasPassLeft = passesRemaining(state) > 0;
+
+  if (!hasPassLeft && hasAffordableOptionForCurrentCard(state)) {
+    return {
+      ...state,
+      warnings: appendWarnings(state, [
+        state.settings.randomSeason
+          ? "No passes left. Submit an offer on this player."
+          : "No passes left. Pick a season for this player.",
+      ]),
+    };
+  }
+
+  const shouldRevealPass = state.settings.randomSeason && state.settings.revealAfterPass;
   const hiddenSeason = hiddenSeasonForCard(state.currentCard);
-  const revealedCard = state.settings.revealAfterPass
+  const revealedCard = shouldRevealPass
     ? revealedCardFromSeason(state.currentCard, hiddenSeason, 0)
     : null;
   const nextState = {
     ...state,
     currentCard: null,
+    passesUsed: hasPassLeft ? state.passesUsed + 1 : state.passesUsed,
     lastResult: {
       accepted: false,
       acceptedSecondOffer: false,
@@ -2795,14 +2993,14 @@ export function passMysteryDraftCard(state: MysteryDraftGameState): MysteryDraft
       cardLost: true,
       finalScore: revealedCard?.finalScore ?? null,
       label: "Passed",
-      minimumNeeded: state.settings.revealAfterPass ? hiddenSeason.reservePrice : null,
+      minimumNeeded: shouldRevealPass ? hiddenSeason.reservePrice : null,
       paidAmount: null,
       resultType: "PASSED",
       revealedCard,
       salarySpent: 0,
       scoreMultiplier: 1.00,
       secondOffer: null,
-      truePrice: state.settings.revealAfterPass ? hiddenSeason.reservePrice : null,
+      truePrice: shouldRevealPass ? hiddenSeason.reservePrice : null,
       userOffer: null,
       wasSniped: false,
     } satisfies MysteryDraftOfferResult,

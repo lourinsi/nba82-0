@@ -377,10 +377,10 @@ export function buildMysteryDraftResultsPayload(game: MysteryDraftGameState): Re
       value: formatMoney(game.salaryRemaining),
     },
     {
-      id: "spins-used",
-      label: "Spins",
-      title: "Spins used",
-      value: `${game.spinsUsed}/${game.maxSpins}`,
+      id: "passes-used",
+      label: "Passes",
+      title: "Passes used",
+      value: `${game.passesUsed}/${game.maxPasses}`,
     },
   ];
 
@@ -454,7 +454,7 @@ export function buildMysteryDraftResultsPayload(game: MysteryDraftGameState): Re
       { label: "Total Paid", value: formatMoney(totalPaid) },
       { label: "Salary Left", value: formatMoney(game.salaryRemaining) },
       { label: "Cards Drafted", value: `${game.roster.length}/${game.rosterSize}` },
-      { label: "Spins", value: `${game.spinsUsed}/${game.maxSpins}` },
+      { label: "Passes", value: `${game.passesUsed}/${game.maxPasses}` },
     ],
     returnPath: "/mystery-draft",
     selectedEraLabel: "Salary Draft",

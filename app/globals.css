@@ -13544,3 +13544,39 @@ select {
 .mystery-page-light .mystery-price-modal-scope strong {
   color: #172033;
 }
+
+.mystery-lobby-random-season {
+  grid-column: 1 / -1;
+}
+
+.mystery-price-modal-footer {
+  align-items: center;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+  padding-top: 14px;
+}
+
+.mystery-price-modal-footer .mystery-validation {
+  margin: 0;
+}
+
+.mystery-pick-actions {
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  display: grid;
+  gap: 10px;
+  padding-top: 16px;
+  position: relative;
+  z-index: 1;
+}
+
+.mystery-pick-actions .mystery-validation {
+  margin: 0;
+}
+
+.mystery-page-light .mystery-price-modal-footer,
+.mystery-page-light .mystery-pick-actions {
+  border-top-color: rgba(23, 32, 51, 0.12);
+}

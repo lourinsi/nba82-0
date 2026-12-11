@@ -53,10 +53,12 @@ import {
   MYSTERY_SEASON_POOL_OPTIONS,
   MYSTERY_STAT_MODE_OPTIONS,
   acceptMysteryDraftSecondOffer,
+  canPassCurrentCard,
   createMysteryDraftGame,
   declineMysteryDraftSecondOffer,
   generateSpinCandidates,
   getPlayerMysteryDisplay,
+  hasAffordableOptionForCurrentCard,
   hiddenSeasonForCard,
   minimumLegalOfferForCurrentCard,
   maxLegalOffer,
@@ -67,8 +69,10 @@ import {
   mysteryPoolSourceLabel,
   mysterySeasonPoolLabel,
   passMysteryDraftCard,
+  passesRemaining,
   publicMysteryDraftCard,
   rosterSlotsRemaining,
+  selectMysteryDraftSeason,
   selectVisibleMysteryStint,
   startMysteryDraftGame,
   submitMysteryDraftOffer,
@@ -649,6 +653,7 @@ function MysteryResultCard({
   canSpin,
   counterOfferUnavailableText = null,
   isLoading,
+  isRandomSeason = true,
   onAcceptSecondOffer,
   onDeclineSecondOffer,
   onNewRun,
@@ -661,6 +666,7 @@ function MysteryResultCard({
   canSpin: boolean;
   counterOfferUnavailableText?: string | null;
   isLoading: boolean;
+  isRandomSeason?: boolean;
   onAcceptSecondOffer?: () => void;
   onDeclineSecondOffer?: () => void;
   onNewRun: () => void;
@@ -704,8 +710,8 @@ function MysteryResultCard({
           {result.minimumNeeded !== null || result.secondOffer !== null ? (
             <div className="mystery-result-price-row">
               {result.minimumNeeded !== null ? (
-                <div className="mystery-hidden-price-panel" aria-label="Hidden price">
-                  <span>Hidden Price</span>
+                <div className="mystery-hidden-price-panel" aria-label={isRandomSeason ? "Hidden price" : "Season price"}>
+                  <span>{isRandomSeason ? "Hidden Price" : "Season Price"}</span>
                   <strong>{formatMoney(result.minimumNeeded)}</strong>
                 </div>
               ) : null}
@@ -739,11 +745,17 @@ function MysteryResultCard({
       </div>
 
       <div className="mystery-result-summary">
-        <span>{result.userOffer === null ? "No offer submitted" : `You offered ${formatMoney(result.userOffer)}`}</span>
-        {result.paidAmount !== null ? <span>Paid {formatMoney(result.paidAmount)}</span> : null}
-        {result.secondOffer !== null ? <strong>Second Offer {formatMoney(result.secondOffer)}</strong> : null}
-        {result.wasSniped ? <strong>+10% player score</strong> : null}
-        {deltaText ? <strong>{deltaText}</strong> : null}
+        {isRandomSeason ? (
+          <>
+            <span>{result.userOffer === null ? "No offer submitted" : `You offered ${formatMoney(result.userOffer)}`}</span>
+            {result.paidAmount !== null ? <span>Paid {formatMoney(result.paidAmount)}</span> : null}
+            {result.secondOffer !== null ? <strong>Second Offer {formatMoney(result.secondOffer)}</strong> : null}
+            {result.wasSniped ? <strong>+10% player score</strong> : null}
+            {deltaText ? <strong>{deltaText}</strong> : null}
+          </>
+        ) : (
+          <span>{result.paidAmount !== null ? `Paid ${formatMoney(result.paidAmount)}` : "Card passed"}</span>
+        )}
       </div>
 
       {revealedCard ? (
@@ -1022,7 +1034,10 @@ export default function MysteryDraftPage() {
       truePrice: game.currentCard.hiddenReservePrice,
     });
   }, [game.currentCard, game.settings]);
-  const currentCardShowsPossibleSeasons = currentCardDisplay?.shouldShowPossibleSeasons ?? true;
+  const isRandomSeason = game.settings.randomSeason;
+  const currentCardShowsPossibleSeasons = isRandomSeason
+    ? (currentCardDisplay?.shouldShowPossibleSeasons ?? true)
+    : true;
   const seasonScopeNote = useMemo(() => {
     if (!game.currentCard) {
       return null;
@@ -1068,13 +1083,24 @@ export default function MysteryDraftPage() {
   const currentCardPriceLabel =
     currentCardDisplay?.priceLabel ??
     (publicCard ? formatMarketRange(publicCard.marketMin, publicCard.marketMax) : "--");
-  const currentCardPriceCaption = game.settings.revealTruePrice ? "True Price" : "Market Range";
+  const currentCardPriceCaption = isRandomSeason
+    ? (game.settings.revealTruePrice ? "True Price" : "Market Range")
+    : "Price Range";
   const activeTip = GAME_TIPS[activeTipIndex] ?? GAME_TIPS[0];
   const displayedCardStats = publicCard ? displayStatsForCard(publicCard) : null;
   const activeSpinCandidate = spinCandidates[spinIndex] ?? null;
   const legalMaxOffer = maxLegalOffer(game);
   const currentMinimumOffer = minimumLegalOfferForCurrentCard(game);
   const slotsRemaining = rosterSlotsRemaining(game);
+  const remainingPasses = passesRemaining(game);
+  const currentCardHasAffordableOption = hasAffordableOptionForCurrentCard(game);
+  const canPass = canPassCurrentCard(game);
+  const passButtonLabel =
+    !currentCardHasAffordableOption && remainingPasses <= 0
+      ? "Skip (Over budget)"
+      : remainingPasses <= 0
+        ? "No Passes Left"
+        : `Pass (${remainingPasses} left)`;
   const hasOfferText = offerText.trim().length > 0;
   const offerValue = hasOfferText ? Number(offerText) : Number.NaN;
   const offerValidation = game.currentCard
@@ -1096,7 +1122,6 @@ export default function MysteryDraftPage() {
     game.status === "ACTIVE" &&
     game.started &&
     !game.currentCard &&
-    game.spinsUsed < game.maxSpins &&
     game.roster.length < game.rosterSize &&
     legalMaxOffer >= game.settings.minimumOffer;
   const mobileCourtAssignments = useMemo(
@@ -1469,19 +1494,17 @@ export default function MysteryDraftPage() {
     }
 
     if (game.currentCard) {
-      return "Bid or pass on the current card first.";
+      return isRandomSeason
+        ? "Bid or pass on the current card first."
+        : "Pick a season or pass on the current card first.";
     }
 
     if (game.roster.length >= game.rosterSize) {
       return "Roster is full. View results when ready.";
     }
 
-    if (game.spinsUsed >= game.maxSpins) {
-      return "All spins are exhausted.";
-    }
-
     if (legalMaxOffer < game.settings.minimumOffer) {
-      return "Not enough salary left to bid on another card.";
+      return "Not enough salary left for another card.";
     }
 
     return "Can't spin right now.";
@@ -1531,6 +1554,19 @@ export default function MysteryDraftPage() {
     spinTimeoutRef.current = setTimeout(() => {
       stopMysterySpin();
     }, MYSTERY_SPIN_MAX_MS);
+  }
+
+  function handleSelectSeason(seasonId: string) {
+    const nextGame = selectMysteryDraftSeason(game, seasonId);
+
+    setGame(nextGame);
+    if (nextGame.lastResult?.addedToRoster) {
+      setRosterViewMode("court");
+      setDetailsOpen(false);
+      setPriceModalOpen(false);
+      setPriceGuidelinesPinned(false);
+      setOfferText("");
+    }
   }
 
   function submitOfferAmount(amount: number) {
@@ -1591,6 +1627,15 @@ export default function MysteryDraftPage() {
   }
 
   function handlePass() {
+    if (!canPass) {
+      showToastWarning(
+        isRandomSeason
+          ? "No passes left. Submit an offer on this player."
+          : "No passes left. Pick a season for this player.",
+      );
+      return;
+    }
+
     setGame((current) => passMysteryDraftCard(current));
     setDetailsOpen(false);
     setPriceModalOpen(false);
@@ -1908,7 +1953,7 @@ export default function MysteryDraftPage() {
                     min={20}
                     type="number"
                     value={settingsDraft.salaryCap}
-                    onChange={(event) => updateNumberSetting("salaryCap", event.target.value, 20, 999)}
+                    onChange={(event) => updateNumberSetting("salaryCap", event.target.value, 20, 2000)}
                   />
                 </label>
                 <label>
@@ -1922,33 +1967,52 @@ export default function MysteryDraftPage() {
                   />
                 </label>
                 <label>
-                  Max Spins
+                  Max Passes
                   <input
-                    max={60}
-                    min={1}
+                    max={30}
+                    min={0}
                     type="number"
-                    value={settingsDraft.maxSpins}
-                    onChange={(event) => updateNumberSetting("maxSpins", event.target.value, 1, 60)}
+                    value={settingsDraft.maxPasses}
+                    onChange={(event) => updateNumberSetting("maxPasses", event.target.value, 0, 30)}
                   />
                 </label>
-                <label>
-                  Minimum Offer
-                  <input
-                    min={1}
-                    type="number"
-                    value={settingsDraft.minimumOffer}
-                    onChange={(event) => updateNumberSetting("minimumOffer", event.target.value, 1, 50)}
-                  />
-                </label>
-                <label>
-                  Increment
-                  <input
-                    min={1}
-                    type="number"
-                    value={settingsDraft.offerIncrement}
-                    onChange={(event) => updateNumberSetting("offerIncrement", event.target.value, 1, 25)}
-                  />
-                </label>
+                {setupMode === "solo" ? (
+                  <label className="mystery-toggle mystery-toggle-with-copy">
+                    <input
+                      checked={settingsDraft.randomSeason}
+                      type="checkbox"
+                      onChange={(event) => updateSettings({ randomSeason: event.target.checked })}
+                    />
+                    <span>
+                      <strong>Random Season</strong>
+                      <small>
+                        Hides the player&apos;s season and price. Bid to snipe exact prices for +10% score, or leave unchecked to pick any available season.
+                      </small>
+                    </span>
+                  </label>
+                ) : null}
+                {settingsDraft.randomSeason || setupMode === "multiplayer" ? (
+                  <>
+                    <label>
+                      Minimum Offer
+                      <input
+                        min={1}
+                        type="number"
+                        value={settingsDraft.minimumOffer}
+                        onChange={(event) => updateNumberSetting("minimumOffer", event.target.value, 1, 50)}
+                      />
+                    </label>
+                    <label>
+                      Increment
+                      <input
+                        min={1}
+                        type="number"
+                        value={settingsDraft.offerIncrement}
+                        onChange={(event) => updateNumberSetting("offerIncrement", event.target.value, 1, 25)}
+                      />
+                    </label>
+                  </>
+                ) : null}
                 <label>
                   Price Multiplier
                   <input
@@ -1976,36 +2040,55 @@ export default function MysteryDraftPage() {
                   />
                   Remove Offered Stints
                 </label>
-                <label className="mystery-toggle">
-                  <input
-                    checked={settingsDraft.revealAfterPass}
-                    type="checkbox"
-                    onChange={(event) => updateSettings({ revealAfterPass: event.target.checked })}
-                  />
-                  Reveal Passes
-                </label>
-                <label className="mystery-toggle mystery-toggle-with-copy">
-                  <input
-                    checked={settingsDraft.revealTrueSeason}
-                    type="checkbox"
-                    onChange={(event) => updateSettings({ revealTrueSeason: event.target.checked })}
-                  />
-                  <span>
-                    <strong>Reveal True Season</strong>
-                    <small>Shows the exact player season before bidding instead of possible season hints.</small>
-                  </span>
-                </label>
-                <label className="mystery-toggle mystery-toggle-with-copy">
-                  <input
-                    checked={settingsDraft.revealTruePrice}
-                    type="checkbox"
-                    onChange={(event) => updateSettings({ revealTruePrice: event.target.checked })}
-                  />
-                  <span>
-                    <strong>Reveal True Price</strong>
-                    <small>Shows the exact hidden salary price before bidding.</small>
-                  </span>
-                </label>
+                {setupMode === "solo" ? (
+                  <label className="mystery-toggle mystery-toggle-with-copy">
+                    <input
+                      checked={settingsDraft.randomSeason}
+                      type="checkbox"
+                      onChange={(event) => updateSettings({ randomSeason: event.target.checked })}
+                    />
+                    <span>
+                      <strong>Random Season</strong>
+                      <small>
+                        Hides the player&apos;s season and price. Bid to snipe exact prices for +10% score, or leave unchecked to pick any available season.
+                      </small>
+                    </span>
+                  </label>
+                ) : null}
+                {settingsDraft.randomSeason || setupMode === "multiplayer" ? (
+                  <>
+                    <label className="mystery-toggle">
+                      <input
+                        checked={settingsDraft.revealAfterPass}
+                        type="checkbox"
+                        onChange={(event) => updateSettings({ revealAfterPass: event.target.checked })}
+                      />
+                      Reveal Passes
+                    </label>
+                    <label className="mystery-toggle mystery-toggle-with-copy">
+                      <input
+                        checked={settingsDraft.revealTrueSeason}
+                        type="checkbox"
+                        onChange={(event) => updateSettings({ revealTrueSeason: event.target.checked })}
+                      />
+                      <span>
+                        <strong>Reveal True Season</strong>
+                        <small>Shows the exact player season before bidding instead of possible season hints.</small>
+                      </span>
+                    </label>
+                    <label className="mystery-toggle mystery-toggle-with-copy">
+                      <input
+                        checked={settingsDraft.revealTruePrice}
+                        type="checkbox"
+                        onChange={(event) => updateSettings({ revealTruePrice: event.target.checked })}
+                      />
+                      <span>
+                        <strong>Reveal True Price</strong>
+                        <small>Shows the exact hidden salary price before bidding.</small>
+                      </span>
+                    </label>
+                  </>
+                ) : null}
               </div>
             </details>
           </section>
@@ -2031,8 +2114,8 @@ export default function MysteryDraftPage() {
         <section className="mystery-scorebar" aria-label="Run status">
           <StatTile label="Salary" value={formatMoney(game.salaryRemaining)} />
           <StatTile label="Roster" value={`${game.roster.length}/${game.rosterSize}`} />
-          <StatTile label="Spins" value={`${game.spinsUsed}/${game.maxSpins}`} />
-          <StatTile label="Max Offer" value={formatMoney(legalMaxOffer)} />
+          <StatTile label="Passes Left" value={`${remainingPasses}/${game.maxPasses}`} />
+          <StatTile label={isRandomSeason ? "Max Offer" : "Max Spend"} value={formatMoney(legalMaxOffer)} />
         </section>
 
         <div className="mystery-toast-region" aria-live="polite">
@@ -2061,9 +2144,11 @@ export default function MysteryDraftPage() {
                 <span className="mystery-kicker">{publicCard.team} {publicCard.eraLabel}</span>
                 <h2 id="mystery-price-modal-title">{publicCard.playerName}</h2>
                 <p>
-                  {currentCardShowsPossibleSeasons
-                    ? "Pick a season's price to lock in your offer, highest price first."
-                    : "Lock in your offer for this season."}
+                  {!isRandomSeason
+                    ? "Pick any available season to add to your roster, highest price first."
+                    : currentCardShowsPossibleSeasons
+                      ? "Pick a season's price to lock in your offer, highest price first."
+                      : "Lock in your offer for this season."}
                 </p>
               </header>
 
@@ -2076,7 +2161,7 @@ export default function MysteryDraftPage() {
                 </p>
               ) : null}
 
-              {currentCardShowsPossibleSeasons && (!priceGuidelinesDismissed || priceGuidelinesPinned) ? (
+              {isRandomSeason && currentCardShowsPossibleSeasons && (!priceGuidelinesDismissed || priceGuidelinesPinned) ? (
                 <div className="mystery-price-modal-guidelines" role="note">
                   <AlertTriangle size={18} aria-hidden="true" />
                   <ul>
@@ -2104,7 +2189,7 @@ export default function MysteryDraftPage() {
                     </li>
                   </ul>
                 </div>
-              ) : currentCardShowsPossibleSeasons ? (
+              ) : isRandomSeason && currentCardShowsPossibleSeasons ? (
                 <button
                   className="mystery-price-modal-show-guidelines"
                   type="button"
@@ -2117,7 +2202,7 @@ export default function MysteryDraftPage() {
               <div className="mystery-price-grid">
                 {seasonPriceOptions.map((option) => {
                   const unaffordable = option.price > legalMaxOffer;
-                  const belowMinimum = option.price < currentMinimumOffer;
+                  const belowMinimum = isRandomSeason && option.price < currentMinimumOffer;
 
                   return (
                     <button
@@ -2125,52 +2210,80 @@ export default function MysteryDraftPage() {
                       disabled={unaffordable || belowMinimum}
                       key={option.seasonId}
                       type="button"
-                      onClick={() => submitOfferAmount(option.price)}
+                      onClick={() =>
+                        isRandomSeason ? submitOfferAmount(option.price) : handleSelectSeason(option.seasonId)
+                      }
                     >
                       <span className="mystery-price-tile-season">{option.seasonLabel}</span>
                       <strong>{formatMoney(option.price)}</strong>
-                      <small>{unaffordable ? "Over budget" : "Lock in"}</small>
+                      <small>{unaffordable ? "Over budget" : isRandomSeason ? "Lock in" : "Select"}</small>
                     </button>
                   );
                 })}
               </div>
 
-              <form
-                className="mystery-price-modal-custom"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  submitOfferAmount(offerValue);
-                }}
-              >
-                <label>
-                  <span>Or enter your own price</span>
-                  <div className="mystery-offer-input">
-                    <DollarSign size={18} />
-                    <input
-                      inputMode="numeric"
-                      max={legalMaxOffer}
-                      min={currentMinimumOffer}
-                      placeholder={String(currentMinimumOffer)}
-                      step={game.settings.offerIncrement}
-                      type="number"
-                      value={offerText}
-                      onChange={(event) => setOfferText(event.target.value)}
-                    />
-                  </div>
-                </label>
-                <button className="mystery-primary-button" type="submit">
-                  Submit Offer
-                </button>
-                <button className="mystery-secondary-button" type="button" onClick={handlePass}>
-                  <SkipForward size={18} />
-                  Pass
-                </button>
-              </form>
-              <p className="mystery-validation">
-                {hasOfferText && offerValidation.message
-                  ? offerValidation.message
-                  : `Minimum offer is ${formatMoney(currentMinimumOffer)}. You can spend up to ${formatMoney(legalMaxOffer)}.`}
-              </p>
+              {isRandomSeason ? (
+                <>
+                  <form
+                    className="mystery-price-modal-custom"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      submitOfferAmount(offerValue);
+                    }}
+                  >
+                    <label>
+                      <span>Or enter your own price</span>
+                      <div className="mystery-offer-input">
+                        <DollarSign size={18} />
+                        <input
+                          inputMode="numeric"
+                          max={legalMaxOffer}
+                          min={currentMinimumOffer}
+                          placeholder={String(currentMinimumOffer)}
+                          step={game.settings.offerIncrement}
+                          type="number"
+                          value={offerText}
+                          onChange={(event) => setOfferText(event.target.value)}
+                        />
+                      </div>
+                    </label>
+                    <button className="mystery-primary-button" type="submit">
+                      Submit Offer
+                    </button>
+                    <button
+                      className="mystery-secondary-button"
+                      disabled={!canPass}
+                      type="button"
+                      onClick={handlePass}
+                    >
+                      <SkipForward size={18} />
+                      {passButtonLabel}
+                    </button>
+                  </form>
+                  <p className="mystery-validation">
+                    {hasOfferText && offerValidation.message
+                      ? offerValidation.message
+                      : `Minimum offer is ${formatMoney(currentMinimumOffer)}. You can spend up to ${formatMoney(legalMaxOffer)}.`}
+                  </p>
+                </>
+              ) : (
+                <div className="mystery-price-modal-footer">
+                  <p className="mystery-validation">
+                    {!currentCardHasAffordableOption
+                      ? "No available season fits your remaining budget. Skip this card to continue."
+                      : `You can spend up to ${formatMoney(legalMaxOffer)}.`}
+                  </p>
+                  <button
+                    className="mystery-secondary-button"
+                    disabled={!canPass}
+                    type="button"
+                    onClick={handlePass}
+                  >
+                    <SkipForward size={18} />
+                    {passButtonLabel}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         ) : null}
@@ -2345,52 +2458,87 @@ export default function MysteryDraftPage() {
                   ) : null}
                 </section>
 
-                <form className="mystery-offer-form" onSubmit={handleOfferSubmit}>
-                  <label>
-                    <span>Offer</span>
-                    <div className="mystery-offer-input">
-                      <DollarSign size={18} />
-                      <input
-                        inputMode="numeric"
-                        max={legalMaxOffer}
-                        min={currentMinimumOffer}
-                        placeholder={String(currentMinimumOffer)}
-                        step={game.settings.offerIncrement}
-                        type="number"
-                        value={offerText}
-                        onChange={(event) => setOfferText(event.target.value)}
-                      />
+                {isRandomSeason ? (
+                  <form className="mystery-offer-form" onSubmit={handleOfferSubmit}>
+                    <label>
+                      <span>Offer</span>
+                      <div className="mystery-offer-input">
+                        <DollarSign size={18} />
+                        <input
+                          inputMode="numeric"
+                          max={legalMaxOffer}
+                          min={currentMinimumOffer}
+                          placeholder={String(currentMinimumOffer)}
+                          step={game.settings.offerIncrement}
+                          type="number"
+                          value={offerText}
+                          onChange={(event) => setOfferText(event.target.value)}
+                        />
+                      </div>
+                    </label>
+                    <div className="mystery-offer-actions">
+                      <button className="mystery-primary-button" type="submit">
+                        <DollarSign size={18} />
+                        Submit Offer
+                      </button>
+                      <button
+                        className="mystery-secondary-button"
+                        type="button"
+                        onClick={() => setPriceModalOpen(true)}
+                      >
+                        <CalendarDays size={18} />
+                        Season Prices
+                      </button>
+                      <button
+                        className="mystery-secondary-button"
+                        disabled={!canPass}
+                        type="button"
+                        onClick={handlePass}
+                      >
+                        <SkipForward size={18} />
+                        {passButtonLabel}
+                      </button>
                     </div>
-                  </label>
-                  <div className="mystery-offer-actions">
-                    <button className="mystery-primary-button" type="submit">
-                      <DollarSign size={18} />
-                      Submit Offer
-                    </button>
-                    <button
-                      className="mystery-secondary-button"
-                      type="button"
-                      onClick={() => setPriceModalOpen(true)}
-                    >
-                      <CalendarDays size={18} />
-                      Season Prices
-                    </button>
-                    <button className="mystery-secondary-button" type="button" onClick={handlePass}>
-                      <SkipForward size={18} />
-                      Pass
-                    </button>
+                    {hasOfferText && offerValidation.message ? (
+                      <p className="mystery-validation">{offerValidation.message}</p>
+                    ) : (
+                      <p className="mystery-validation">Minimum offer is {formatMoney(currentMinimumOffer)}.</p>
+                    )}
+                  </form>
+                ) : (
+                  <div className="mystery-pick-actions">
+                    <div className="mystery-offer-actions">
+                      <button
+                        className="mystery-primary-button"
+                        type="button"
+                        onClick={() => setPriceModalOpen(true)}
+                      >
+                        <CalendarDays size={18} />
+                        Choose Season
+                      </button>
+                      <button
+                        className="mystery-secondary-button"
+                        disabled={!canPass}
+                        type="button"
+                        onClick={handlePass}
+                      >
+                        <SkipForward size={18} />
+                        {passButtonLabel}
+                      </button>
+                    </div>
+                    <p className="mystery-validation">
+                      {!currentCardHasAffordableOption
+                        ? "No available season fits your remaining budget. Skip this card to continue."
+                        : `You can spend up to ${formatMoney(legalMaxOffer)}.`}
+                    </p>
                   </div>
-                  {hasOfferText && offerValidation.message ? (
-                    <p className="mystery-validation">{offerValidation.message}</p>
-                  ) : (
-                    <p className="mystery-validation">Minimum offer is {formatMoney(currentMinimumOffer)}.</p>
-                  )}
-                </form>
+                )}
               </article>
             ) : game.lastResult ? (
               <MysteryResultCard
                 canSpin={canSpin}
                 isLoading={loading}
+                isRandomSeason={isRandomSeason}
                 onNewRun={resetRun}
                 onSpinNext={handleSpin}
                 onViewResults={viewResults}
@@ -2457,23 +2605,34 @@ export default function MysteryDraftPage() {
                       <h2>{revealCardTitle(game.lastResult)}</h2>
                       {game.lastResult.minimumNeeded !== null ? (
                         <span className="mystery-true-price">
-                          Hidden Price {formatMoney(game.lastResult.minimumNeeded)}
+                          {isRandomSeason ? "Hidden Price" : "Price"} {formatMoney(game.lastResult.minimumNeeded)}
                         </span>
                       ) : null}
                     </div>
                   </div>
                   <div className="mystery-reveal-summary">
-                    <span>
-                      {game.lastResult.userOffer === null
-                        ? "No offer submitted"
-                        : `You offered ${formatMoney(game.lastResult.userOffer)}`}
-                    </span>
-                    <strong>{revealOutcomeText(game.lastResult)}</strong>
-                    {game.lastResult.secondOffer !== null ? (
-                      <span>Second Offer {formatMoney(game.lastResult.secondOffer)}</span>
-                    ) : null}
-                    {game.lastResult.wasSniped ? <span>+10% player score</span> : null}
-                    {lastRevealDelta ? <span>{lastRevealDelta}</span> : null}
+                    {isRandomSeason ? (
+                      <>
+                        <span>
+                          {game.lastResult.userOffer === null
+                            ? "No offer submitted"
+                            : `You offered ${formatMoney(game.lastResult.userOffer)}`}
+                        </span>
+                        <strong>{revealOutcomeText(game.lastResult)}</strong>
+                        {game.lastResult.secondOffer !== null ? (
+                          <span>Second Offer {formatMoney(game.lastResult.secondOffer)}</span>
+                        ) : null}
+                        {game.lastResult.wasSniped ? <span>+10% player score</span> : null}
+                        {lastRevealDelta ? <span>{lastRevealDelta}</span> : null}
+                      </>
+                    ) : (
+                      <>
+                        {game.lastResult.paidAmount !== null ? (
+                          <span>Paid {formatMoney(game.lastResult.paidAmount)}</span>
+                        ) : null}
+                        <strong>{revealOutcomeText(game.lastResult)}</strong>
+                      </>
+                    )}
                   </div>
                 </div>
               </section>
