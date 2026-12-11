@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent, ReactNode } from "react";
 import {
+  AlertTriangle,
   CalendarDays,
   ChevronDown,
   CheckCircle2,
@@ -18,6 +19,7 @@ import {
   Sparkles,
   StopCircle,
   Trophy,
+  X,
   XCircle,
 } from "lucide-react";
 import { RESULT_BADGE_META_BY_ID } from "../achievementMeta";
@@ -58,6 +60,7 @@ import {
   hiddenSeasonForCard,
   minimumLegalOfferForCurrentCard,
   maxLegalOffer,
+  mysteryAwardFilterLabel,
   mysteryDefaultPoolBiasForSeasonPool,
   mysteryDraftYearsLabel,
   mysteryPoolLogicLabel,
@@ -112,6 +115,41 @@ const FALLBACK_STATS_ENGINE_CONFIG: StatsEngineConfig = {
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
+}
+
+const PRICE_GUIDELINES_STORAGE_KEY = "nba82-mystery-price-guidelines-dismissed";
+const PRICE_GUIDELINES_CHANGE_EVENT = "nba82-mystery-price-guidelines-change";
+
+function subscribeToPriceGuidelines(onStoreChange: () => void) {
+  window.addEventListener("storage", onStoreChange);
+  window.addEventListener(PRICE_GUIDELINES_CHANGE_EVENT, onStoreChange);
+
+  return () => {
+    window.removeEventListener("storage", onStoreChange);
+    window.removeEventListener(PRICE_GUIDELINES_CHANGE_EVENT, onStoreChange);
+  };
+}
+
+function priceGuidelinesDismissedSnapshot() {
+  try {
+    return window.localStorage.getItem(PRICE_GUIDELINES_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function setPriceGuidelinesDismissed(dismissed: boolean) {
+  try {
+    if (dismissed) {
+      window.localStorage.setItem(PRICE_GUIDELINES_STORAGE_KEY, "1");
+    } else {
+      window.localStorage.removeItem(PRICE_GUIDELINES_STORAGE_KEY);
+    }
+  } catch {
+    // Storage restrictions should not block the in-page event sync.
+  }
+
+  window.dispatchEvent(new Event(PRICE_GUIDELINES_CHANGE_EVENT));
 }
 
 function formatMoney(value: number | null | undefined) {
@@ -321,16 +359,16 @@ function MysteryCourtBadgeRail({ achievements }: { achievements: Achievement[] }
 function rosterStatIcon(statId: string) {
   switch (statId) {
     case "pra":
-      return "🏀";
+      return "ðŸ€";
     case "ts-pct":
     case "ts-star":
-      return "🎯";
+      return "ðŸŽ¯";
     case "ws-48":
-      return "📈";
+      return "ðŸ“ˆ";
     case "mpg":
-      return "⏱";
+      return "â±";
     default:
-      return "•";
+      return "â€¢";
   }
 }
 
@@ -944,6 +982,13 @@ export default function MysteryDraftPage() {
   const [game, setGame] = useState(() => createMysteryDraftGame(settingsDraft));
   const [offerText, setOfferText] = useState("");
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [priceModalOpen, setPriceModalOpen] = useState(false);
+  const [priceGuidelinesPinned, setPriceGuidelinesPinned] = useState(false);
+  const priceGuidelinesDismissed = useSyncExternalStore(
+    subscribeToPriceGuidelines,
+    priceGuidelinesDismissedSnapshot,
+    () => false,
+  );
   const [isSpinning, setIsSpinning] = useState(false);
   const [hostName, setHostName] = useState("Host");
   const [joinCode, setJoinCode] = useState("");
@@ -978,6 +1023,47 @@ export default function MysteryDraftPage() {
     });
   }, [game.currentCard, game.settings]);
   const currentCardShowsPossibleSeasons = currentCardDisplay?.shouldShowPossibleSeasons ?? true;
+  const seasonScopeNote = useMemo(() => {
+    if (!game.currentCard) {
+      return null;
+    }
+
+    const parts: string[] = [];
+
+    if (game.currentCard.poolSource === "activeStar") {
+      const filterLabel = mysteryAwardFilterLabel(game.settings.activeStarFilter);
+
+      parts.push(
+        `This card came from the Active ${filterLabel} Injection because the player has a qualifying ${filterLabel} season in this era. All of their seasons here are in play.`,
+      );
+    } else if (game.settings.seasonPool !== "all-time") {
+      parts.push(`Only seasons from ${mysteryDraftYearsLabel(game.settings)} are in play.`);
+    }
+
+    parts.push(
+      `Seasons are grouped by team and decade (${game.currentCard.team} ${game.currentCard.eraLabel}), so the player's other teams or decades are separate cards.`,
+    );
+
+    return parts.join(" ");
+  }, [game.currentCard, game.settings]);
+  const seasonPriceOptions = useMemo(() => {
+    if (!game.currentCard) {
+      return [];
+    }
+
+    const card = game.currentCard;
+    const seasons = currentCardShowsPossibleSeasons
+      ? card.eligibleSeasons
+      : card.eligibleSeasons.filter((season) => season.seasonId === card.hiddenSeasonId);
+
+    return seasons
+      .map((season) => ({
+        price: season.reservePrice,
+        seasonId: season.seasonId,
+        seasonLabel: season.seasonLabel,
+      }))
+      .sort((a, b) => b.price - a.price || a.seasonLabel.localeCompare(b.seasonLabel));
+  }, [currentCardShowsPossibleSeasons, game.currentCard]);
   const currentCardSeasonLabel = currentCardDisplay?.seasonLabel ?? publicCard?.possibleYearRange ?? "Unknown";
   const currentCardPriceLabel =
     currentCardDisplay?.priceLabel ??
@@ -1082,6 +1168,7 @@ export default function MysteryDraftPage() {
     if (candidate) {
       setDetailsOpen(false);
       setOfferText("");
+      setPriceModalOpen(true);
       setGame((current) => selectVisibleMysteryStint(current, candidate));
     }
   }, [clearSpinTimers]);
@@ -1408,6 +1495,8 @@ export default function MysteryDraftPage() {
 
     setOfferText("");
     setDetailsOpen(false);
+    setPriceModalOpen(false);
+    setPriceGuidelinesPinned(false);
 
     const result = generateSpinCandidates(game, players, statsEngineConfig, 30);
 
@@ -1444,12 +1533,12 @@ export default function MysteryDraftPage() {
     }, MYSTERY_SPIN_MAX_MS);
   }
 
-  function handleOfferSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function submitOfferAmount(amount: number) {
+    const validation = validateMysteryDraftOffer(game, amount);
 
-    if (!offerValidation.valid) {
+    if (!validation.valid) {
       showToastWarning(
-        offerValidation.message ||
+        validation.message ||
           (legalMaxOffer < currentMinimumOffer
             ? "Not enough salary left for the minimum offer."
             : `Minimum offer is ${formatMoney(currentMinimumOffer)}.`),
@@ -1457,14 +1546,21 @@ export default function MysteryDraftPage() {
       return;
     }
 
-    const nextGame = submitMysteryDraftOffer(game, offerValue);
+    const nextGame = submitMysteryDraftOffer(game, amount);
 
     setGame(nextGame);
     if (nextGame.lastResult?.resultType === "ACCEPTED" || nextGame.lastResult?.resultType === "SNIPED") {
       setRosterViewMode("court");
     }
     setDetailsOpen(false);
+    setPriceModalOpen(false);
+    setPriceGuidelinesPinned(false);
     setOfferText("");
+  }
+
+  function handleOfferSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    submitOfferAmount(offerValue);
   }
 
   function handleAcceptSecondOffer() {
@@ -1490,12 +1586,14 @@ export default function MysteryDraftPage() {
   function handleDeclineSecondOffer() {
     setGame((current) => declineMysteryDraftSecondOffer(current));
     setDetailsOpen(false);
+    setPriceModalOpen(false);
     setOfferText("");
   }
 
   function handlePass() {
     setGame((current) => passMysteryDraftCard(current));
     setDetailsOpen(false);
+    setPriceModalOpen(false);
     setOfferText("");
   }
 
@@ -1941,6 +2039,142 @@ export default function MysteryDraftPage() {
           {toastWarning ? <div className="mystery-toast">{toastWarning}</div> : null}
         </div>
 
+        {priceModalOpen && publicCard && !isSpinning && !counterOfferResult ? (
+          <div className="mystery-price-modal-backdrop" onClick={() => setPriceModalOpen(false)}>
+            <div
+              aria-labelledby="mystery-price-modal-title"
+              aria-modal="true"
+              className="mystery-price-modal"
+              role="dialog"
+              style={teamThemeStyle(publicCard.team)}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <button
+                aria-label="Close season prices"
+                className="mystery-price-modal-close"
+                type="button"
+                onClick={() => setPriceModalOpen(false)}
+              >
+                <X size={18} />
+              </button>
+              <header className="mystery-price-modal-header">
+                <span className="mystery-kicker">{publicCard.team} {publicCard.eraLabel}</span>
+                <h2 id="mystery-price-modal-title">{publicCard.playerName}</h2>
+                <p>
+                  {currentCardShowsPossibleSeasons
+                    ? "Pick a season's price to lock in your offer, highest price first."
+                    : "Lock in your offer for this season."}
+                </p>
+              </header>
+
+              {currentCardShowsPossibleSeasons && seasonScopeNote ? (
+                <p className="mystery-price-modal-scope">
+                  <strong>
+                    {seasonPriceOptions.length} season{seasonPriceOptions.length === 1 ? "" : "s"} available.
+                  </strong>{" "}
+                  {seasonScopeNote}
+                </p>
+              ) : null}
+
+              {currentCardShowsPossibleSeasons && (!priceGuidelinesDismissed || priceGuidelinesPinned) ? (
+                <div className="mystery-price-modal-guidelines" role="note">
+                  <AlertTriangle size={18} aria-hidden="true" />
+                  <ul>
+                    <li>
+                      <strong>The season you get is randomized.</strong> Picking a season only sets your price,
+                      so you may receive a different season of this player.
+                    </li>
+                    <li>
+                      <strong>Pay too little and you could lose the player.</strong> If your offer is below the
+                      hidden season&apos;s price you get a pricier second offer, and declining it means the player is gone.
+                    </li>
+                    <li>Matching the hidden price exactly is a snipe, which gives a +10% player score.</li>
+                    <li className="mystery-price-modal-dismiss">
+                      <label>
+                        <input
+                          checked={priceGuidelinesDismissed}
+                          type="checkbox"
+                          onChange={(event) => {
+                            setPriceGuidelinesPinned(true);
+                            setPriceGuidelinesDismissed(event.target.checked);
+                          }}
+                        />
+                        Don&apos;t show again
+                      </label>
+                    </li>
+                  </ul>
+                </div>
+              ) : currentCardShowsPossibleSeasons ? (
+                <button
+                  className="mystery-price-modal-show-guidelines"
+                  type="button"
+                  onClick={() => setPriceGuidelinesDismissed(false)}
+                >
+                  Show guidelines
+                </button>
+              ) : null}
+
+              <div className="mystery-price-grid">
+                {seasonPriceOptions.map((option) => {
+                  const unaffordable = option.price > legalMaxOffer;
+                  const belowMinimum = option.price < currentMinimumOffer;
+
+                  return (
+                    <button
+                      className="mystery-price-tile"
+                      disabled={unaffordable || belowMinimum}
+                      key={option.seasonId}
+                      type="button"
+                      onClick={() => submitOfferAmount(option.price)}
+                    >
+                      <span className="mystery-price-tile-season">{option.seasonLabel}</span>
+                      <strong>{formatMoney(option.price)}</strong>
+                      <small>{unaffordable ? "Over budget" : "Lock in"}</small>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <form
+                className="mystery-price-modal-custom"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  submitOfferAmount(offerValue);
+                }}
+              >
+                <label>
+                  <span>Or enter your own price</span>
+                  <div className="mystery-offer-input">
+                    <DollarSign size={18} />
+                    <input
+                      inputMode="numeric"
+                      max={legalMaxOffer}
+                      min={currentMinimumOffer}
+                      placeholder={String(currentMinimumOffer)}
+                      step={game.settings.offerIncrement}
+                      type="number"
+                      value={offerText}
+                      onChange={(event) => setOfferText(event.target.value)}
+                    />
+                  </div>
+                </label>
+                <button className="mystery-primary-button" type="submit">
+                  Submit Offer
+                </button>
+                <button className="mystery-secondary-button" type="button" onClick={handlePass}>
+                  <SkipForward size={18} />
+                  Pass
+                </button>
+              </form>
+              <p className="mystery-validation">
+                {hasOfferText && offerValidation.message
+                  ? offerValidation.message
+                  : `Minimum offer is ${formatMoney(currentMinimumOffer)}. You can spend up to ${formatMoney(legalMaxOffer)}.`}
+              </p>
+            </div>
+          </div>
+        ) : null}
+
         <div className="mystery-layout">
           <section className="mystery-table">
             {isSpinning && activeSpinCandidate ? (
@@ -2132,6 +2366,14 @@ export default function MysteryDraftPage() {
                     <button className="mystery-primary-button" type="submit">
                       <DollarSign size={18} />
                       Submit Offer
+                    </button>
+                    <button
+                      className="mystery-secondary-button"
+                      type="button"
+                      onClick={() => setPriceModalOpen(true)}
+                    >
+                      <CalendarDays size={18} />
+                      Season Prices
                     </button>
                     <button className="mystery-secondary-button" type="button" onClick={handlePass}>
                       <SkipForward size={18} />

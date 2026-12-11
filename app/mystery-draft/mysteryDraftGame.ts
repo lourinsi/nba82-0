@@ -1928,12 +1928,14 @@ function playerCandidateStints(
   }
 
   return Array.from(groupedSelections.entries()).flatMap(([stintKey, selection]) => {
+    // The source predicate (e.g. Active All-Star) only decides whether this stint qualifies for the pool.
+    // Once a stint qualifies, every season in it stays available.
     const eligibleSeasons = resolveEligibleStintSeasons(
       player,
       selection,
       statsEngineConfig,
       state.settings,
-      options,
+      { ...options, seasonPredicate: undefined },
     );
 
     if (!eligibleSeasons.length) {
